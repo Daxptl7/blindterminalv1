@@ -11,6 +11,7 @@ import json
 import threading
 import time
 from modules.privacy_policy import PUBLIC, current_policy, processing_session
+from services.live_ai_controls import LiveAIRequested
 
 from pathlib import Path
 
@@ -59,6 +60,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("MainController")
 _shutdown_done = False
+_live_ai_controller = None
 
 
 def _load_settings() -> dict:
@@ -146,16 +148,22 @@ def _speak(text, block=False, lang="eng", stop_check=None, device=None):
     default English voice reads Devanagari and Gujarati script as either
     silence or nonsense.
     """
-    if _has("tts"):
-        options = {"lang": lang, "block": block or current_policy().private}
-        if stop_check is not None:
-            options["stop_check"] = stop_check
-        if device is not None:
-            return _modules["tts"].speak_on_device(text, device, **options)
-        return _modules["tts"].speak(text, **options)
-    else:
-        if not current_policy().private:
+    controller = globals().get("_live_ai_controller")
+    if controller is not None:
+        controller.check_requested()
+    try:
+        if _has("tts"):
+            options = {"lang": lang, "block": block or current_policy().private}
+            if stop_check is not None:
+                options["stop_check"] = stop_check
+            if device is not None:
+                return _modules["tts"].speak_on_device(text, device, **options)
+            return _modules["tts"].speak(text, **options)
+        elif not current_policy().private:
             print(f"[TTS OFFLINE] {text}")
+    finally:
+        if controller is not None:
+            controller.check_requested()
 
 
 def _deliver_result(text, lang="eng", *, serial=None, choose_output=None,
@@ -282,6 +290,9 @@ def _button3_stop_signal(required_presses=None, confirm_stops=False):
         while not finished.is_set():
             try:
                 msg = serial.get_message(timeout=0.3)
+            except LiveAIRequested:
+                stopped.set()
+                return
             except Exception as e:
                 logger.debug(f"Button read error while recording: {e}")
                 time.sleep(0.3)
@@ -378,7 +389,12 @@ def _listen_until_stopped(lang: str = "en-IN", prompt: str | None = None):
     stop_check, cancel = _button3_stop_signal()
 
     try:
-        return _modules["voice"].listen(lang, stop_check=stop_check, manual_stop=True)
+        options = dict(stop_check=stop_check, manual_stop=True)
+        controller = globals().get("_live_ai_controller")
+        if controller is not None:
+            options.update(cancel_check=controller.router.requested.is_set,
+                           process_fn=controller.process_cancellable)
+        return _modules["voice"].listen(lang, **options)
     except Exception as e:
         logger.warning(f"Voice capture error: {e}")
         return None
@@ -1349,6 +1365,9 @@ def mode_gesture():
                 if buttons:
                     try:
                         pressed = _morse_serial_singleton.wait_for_raw_button(timeout=0.5)
+                    except LiveAIRequested:
+                        stop_gesture.set()
+                        return
                     except Exception as e:
                         logger.debug(f"Button read error in gesture watcher: {e}")
                         continue
@@ -1483,6 +1502,9 @@ def mode_object_detection():
                         stop_detection.set()
                         return
                     continue
+                except LiveAIRequested:
+                    stop_detection.set()
+                    return
                 except Exception as e:
                     logger.debug(f"Button read error while stopping detection: {e}")
             if _STDIN_IS_TTY:
@@ -1726,8 +1748,13 @@ def _get_menu_choice():
     available (e.g. laptop development).
     """
     if _morse_serial_singleton is not None:
-        _speak("Enter a five-press Morse code. Button 1 is dot; button 2 is dash. "
-               "Keep pauses under five seconds.")
+        prompt = ("Enter a five-press Morse code. Button 1 is dot; button 2 is dash. "
+                  "Keep pauses under five seconds.")
+        controller = globals().get("_live_ai_controller")
+        if controller is not None:
+            prompt += (f" For Live AI, press button 3 {controller.config.trigger_count} times "
+                       f"within {controller.config.trigger_window:g} seconds.")
+        _speak(prompt)
         return _morse_serial_singleton.read_menu_digit(timeout=120)
     return _keyboard_input("Mode (1-9, 0=quit): ", default=None)
 
@@ -1735,6 +1762,31 @@ def _get_menu_choice():
 def _has_any_input_device() -> bool:
     """True if the user can actually drive the menu at all."""
     return _morse_serial_singleton is not None or _STDIN_IS_TTY
+
+
+def _stop_normal_audio():
+    for name in ("voice", "tts"):
+        module = _modules.get(name)
+        if module is not None and hasattr(module, "stop"):
+            try:
+                module.stop()
+            except Exception:
+                logger.warning("Could not stop %s audio for Live AI.", name)
+
+
+def _setup_live_ai():
+    global _live_ai_controller
+    from services.live_ai_controls import LiveAIConfig, LiveAIController
+    try:
+        config = LiveAIConfig.from_settings(_settings)
+        if config.enabled and _morse_serial_singleton is not None:
+            _live_ai_controller = LiveAIController(
+                _morse_serial_singleton, config, _speak, _stop_normal_audio)
+            _live_ai_controller.start()
+            logger.info("Live AI gesture enabled: Button 3, %s presses within %s seconds.",
+                        config.trigger_count, config.trigger_window)
+    except Exception as error:
+        logger.warning("Live AI setup unavailable (%s).", type(error).__name__)
 
 def main():
     from modules.config_loader import load_settings
@@ -1779,6 +1831,7 @@ def main():
         shutdown()
         return 1
 
+    _setup_live_ai()
     running = True
     consecutive_empty = 0
     while running:
@@ -1829,6 +1882,16 @@ def main():
             else:
                 _speak("Invalid selection. Choose a digit 1 to 9, or 0 to shut down.")
 
+        except LiveAIRequested:
+            if _live_ai_controller is not None:
+                # A fresh five-click gesture during the ended prompt belongs
+                # to the next session, not an uncaught control exception.
+                while _live_ai_controller.router.requested.is_set():
+                    try:
+                        _live_ai_controller.run_pending()
+                    except LiveAIRequested:
+                        continue
+            consecutive_empty = 0
         except (EOFError, KeyboardInterrupt):
             running = False
 
@@ -1836,12 +1899,18 @@ def main():
     return 0
 
 def shutdown():
-    global _shutdown_done
+    global _shutdown_done, _live_ai_controller
     if _shutdown_done:
         return
     _shutdown_done = True
 
     logger.info("Shutting down...")
+    controller, _live_ai_controller = _live_ai_controller, None
+    if controller is not None:
+        try:
+            controller.close()
+        except Exception as error:
+            logger.warning("Live AI shutdown incomplete (%s).", type(error).__name__)
     # Cancel old speech before cleanup or a goodbye can queue behind it.
     # SIGINT also reaches aplay; mark this as cancellation before its worker
     # interprets the interrupted write as a device failure and retries.

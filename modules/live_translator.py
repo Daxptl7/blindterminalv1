@@ -85,10 +85,10 @@ def _service_error(error):
 
 
 class LiveTranslator:
-    def __init__(self, lang_pair="en-gu"):
+    def __init__(self, lang_pair="en-gu", *, settings=None):
         if lang_pair not in LANGUAGE_PAIRS:
             raise LiveTranslationError("Choose English and Gujarati, English and Hindi, or Hindi and Gujarati.")
-        self.settings = _load_settings()
+        self.settings = _load_settings() if settings is None else dict(settings)
         self.api_key = str(self.settings.get("gemini_api_key") or os.getenv("GEMINI_API_KEY", "")).strip()
         self.model = str(self.settings.get("live_translation_model") or DEFAULT_LIVE_MODEL).strip()
         self.lang_pair = lang_pair
@@ -227,7 +227,8 @@ class LiveTranslator:
             fmt = self.output_format
             converter = PlaybackConverter(fmt)
             stream = sd.RawOutputStream(device=fmt.device, samplerate=fmt.rate,
-                                        channels=fmt.channels, dtype="int16", latency="high")
+                                        channels=fmt.channels, dtype="int16",
+                                        latency=getattr(self, "audio_latency", "high"))
             self._output_stream = stream
             stream.start()
             self._playback_ready.set()
@@ -378,6 +379,7 @@ class LiveTranslator:
                     self._interrupt_playback()
                     in_turn = False
                     audible_turn = False
+                    continue
                 # Transcripts are off by default and never persisted by this module.
                 if self.settings.get("live_show_transcripts", False):
                     for name in ("input_transcription", "output_transcription"):
@@ -448,7 +450,8 @@ class LiveTranslator:
                 stream = sd.RawInputStream(device=fmt.device, samplerate=fmt.rate,
                                            channels=fmt.channels, dtype="int16",
                                            blocksize=int(fmt.rate * CHUNK_MS / 1000),
-                                           latency="high", callback=self._microphone_callback)
+                                           latency=getattr(self, "audio_latency", "high"),
+                                           callback=self._microphone_callback)
                 stream.start()
             except Exception:
                 raise LiveTranslationError("The live microphone did not start. Check the USB microphone and input device settings.") from None

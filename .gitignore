@@ -7,6 +7,9 @@ config/settings.json
 # Offline speech model (~55MB, downloaded by the installer — see requirements.txt)
 models_local/
 
+# Downloaded Piper voice models and their JSON configuration
+models/piper/
+
 # Python cache & build artifacts
 __pycache__/
 *.pyc

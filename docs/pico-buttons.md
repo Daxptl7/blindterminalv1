@@ -8,6 +8,17 @@ split a slowly entered menu digit. A longer pause resets the partial digit.
 `morse_menu_symbol_gap_seconds` in host settings changes this menu-only limit.
 Ordinary Morse text entry retains the 1.5-second letter pause.
 
+## Optional Live AI conversation
+
+When configured and enabled, five press-and-release clicks of Button 3 within
+three seconds request Live AI from the main menu or an active mode. Wait for the
+ready announcement, then speak in English, Hindi or Gujarati. One Button 3 press
+ends the live session and returns to the main menu. The normal Button 3 actions
+are held for the gesture window and replayed if five presses are not completed;
+a held fifth press does not activate AI. When disabled, the original controls
+have no added delay. A billing-disabled project and explicit free-tier
+confirmation are required. See [Live AI setup](LIVE_AI_SETUP.md).
+
 The replacement `pico_firmware/main.py` debounces all three buttons without
 blocking waits. Short Button 3 clicks send RAW:3, a single click sends WORD_SPACE
 after the double-click window, a double click sends CONFIRM, and a hold sends

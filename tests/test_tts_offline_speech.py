@@ -23,7 +23,8 @@ def speech_wav():
 class OfflineSpeechTests(unittest.TestCase):
     def setUp(self):
         self.manager = tts.TTSManager.__new__(tts.TTSManager)
-        self.manager.settings = {"tts_engine": "pyttsx3"}
+        # Test the legacy fallback independently of locally downloaded models.
+        self.manager.settings = {"tts_engine": "pyttsx3", "piper_enabled": False}
         self.manager.running = True
         self.manager._speaking = threading.Event()
         self.manager._current_rate = 180

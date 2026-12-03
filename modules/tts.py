@@ -9,7 +9,7 @@ producing total silence with no error and no console fallback. That failure
 mode is now impossible: every utterance walks a playback chain and, if every
 audio backend fails, is still printed to the console and logged.
 
-Synthesis:  gTTS (online) → espeak (offline) → pyttsx3 (offline)
+Synthesis:  gTTS (online) → Piper (offline English) → espeak → pyttsx3
 Playback:   pygame → system player (afplay/aplay/mpg123) → pyttsx3 direct → console
 
 Public API (unchanged, plus shutdown/flush):
@@ -477,6 +477,7 @@ class TTSManager:
         self._proc = None            # active CLI player process (for stop())
         self._proc_lock = threading.Lock()
         self._gtts_failed_at = 0.0   # backoff so every line doesn't retry a dead network
+        self._piper_failed_at = 0.0
 
         try:
             import pyttsx3
@@ -645,13 +646,88 @@ class TTSManager:
             except Exception as e:
                 logger.debug(f"Could not restore default voice: {e}")
 
+    def _synthesize_piper_wav(self, text: str, lang: str = "eng") -> bytes:
+        """Generate local English speech without opening an audio device.
+
+        Use the active Python environment and an already downloaded model.
+        A separate process lets stop() cancel synthesis and keeps Piper's
+        native libraries outside the application process. Text goes through
+        stdin rather than appearing in the process command line or logs.
+        """
+        if str(lang).lower() not in ("en", "eng") or not self.settings.get("piper_enabled", True):
+            return b""
+        configured = self.settings.get(
+            "piper_model_path", "models/piper/en_US-lessac-medium.onnx")
+        if not isinstance(configured, str) or not configured.strip():
+            return b""
+        model = Path(configured).expanduser()
+        if not model.is_absolute():
+            model = BASE_DIR / model
+        if not model.is_file() or not Path(str(model) + ".json").is_file():
+            return b""
+        failed_at = getattr(self, "_piper_failed_at", 0.0)
+        if failed_at and time.time() - failed_at < 30:
+            return b""
+
+        import wave
+
+        generation = getattr(self, "_generation", 0)
+        self._check_cancelled(generation)
+        proc = None
+        try:
+            with tempfile.TemporaryDirectory(prefix="blindassist-piper-") as directory:
+                output = Path(directory) / "speech.wav"
+                command = [sys.executable, "-m", "piper", "-m", str(model),
+                           "-f", str(output), "--length-scale",
+                           str(180.0 / max(80, min(300, self._current_rate)))]
+                try:
+                    with self._proc_lock:
+                        self._check_cancelled(generation)
+                        proc = subprocess.Popen(command, stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                        self._proc = proc
+                    proc.communicate(input=text.encode("utf-8"), timeout=60)
+                    self._check_cancelled(generation)
+                    if proc.returncode != 0:
+                        raise RuntimeError("Piper synthesis failed")
+                    with wave.open(str(output), "rb") as audio:
+                        frames = audio.getnframes()
+                        expected = frames * audio.getnchannels() * audio.getsampwidth()
+                        if not frames or len(audio.readframes(frames)) != expected:
+                            raise ValueError("Piper produced incomplete audio")
+                    data = output.read_bytes()
+                finally:
+                    # Reap the child before its temporary output is removed.
+                    if proc is not None:
+                        if proc.poll() is None:
+                            proc.kill()
+                        proc.communicate()
+                    with self._proc_lock:
+                        if self._proc is proc:
+                            self._proc = None
+            self._piper_failed_at = 0.0
+            logger.info("Offline English speech synthesized with Piper.")
+            return data
+        except SpeechCancelled:
+            raise
+        except Exception as error:
+            self._check_cancelled(generation)
+            self._piper_failed_at = time.time()
+            logger.warning("Piper unavailable (%s); using fallback voice for 30s. "
+                           "Check piper-tts and the downloaded voice model.",
+                           type(error).__name__)
+            return b""
+
     def _synthesize_offline_wav(self, text: str, lang: str = "eng") -> bytes:
-        """Native speech command → pyttsx3 → WAV bytes, or b"".
+        """Piper → native speech command → pyttsx3 → WAV bytes, or b"".
 
         A working `espeak` command must remain usable when pyttsx3 is
         missing, cannot load its driver, or stalls in its platform event loop.
         Generate a file so playback still honours the queued output device.
         """
+        data = self._synthesize_piper_wav(text, lang)
+        if data:
+            return data
         data = _espeak_to_wav(text, self._current_rate, lang)
         if data:
             return data

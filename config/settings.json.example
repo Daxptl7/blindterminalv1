@@ -202,5 +202,13 @@
   ],
   "navigation_enabled": false,
   "gps_max_fix_age_seconds": 10,
-  "gps_fix_timeout_seconds": 15
+  "gps_fix_timeout_seconds": 15,
+  "gemini_live_api_key": "",
+  "gemini_live_model": "gemini-3.8-live",
+  "live_ai_enabled": false,
+  "live_ai_trigger_count": 5,
+  "live_ai_trigger_window": 3,
+  "live_ai_idle_timeout": 120,
+  "live_ai_free_tier_confirmed": false,
+  "live_ai_output": "earphone"
 }

@@ -3,6 +3,7 @@
 import queue
 import threading
 import time
+from services.live_ai_controls import LiveAIRequested
 
 
 class TranslationExited(Exception):
@@ -35,6 +36,9 @@ class TranslationButtons:
             self._thread.join(timeout=1)
 
     def check_exit(self):
+        router = getattr(self.serial, "_message_router", None)
+        if router is not None:
+            router.raise_if_requested()
         if self.exited.is_set():
             raise TranslationExited()
 
@@ -72,6 +76,9 @@ class TranslationButtons:
         while not self._closed.is_set() and not self.exited.is_set():
             try:
                 message = self.serial.get_message(timeout=0.05)
+            except LiveAIRequested:
+                self.exited.set()
+                return
             except Exception:
                 # An unplugged controller must not trap the user in a menu.
                 self.exited.set()

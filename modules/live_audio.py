@@ -105,6 +105,22 @@ class PlaybackConverter:
         return pcm
 
 
+class CaptureConverter:
+    """Convert negotiated microphone audio to streaming 16 kHz mono PCM."""
+    def __init__(self, input_format, gain=1.0):
+        self.format = input_format
+        self.gain = gain
+        self.state = None
+
+    def convert(self, data):
+        pcm = microphone_pcm(data, self.format.channels, self.gain)
+        if self.format.rate != 16000:
+            if audioop is None:
+                raise LiveAudioError("Install audioop-lts for live microphone resampling.")
+            pcm, self.state = audioop.ratecv(pcm, 2, 1, self.format.rate, 16000, self.state)
+        return pcm
+
+
 def microphone_pcm(data, channels, gain=1.0):
     """Downmix without integer overflow; saturate gain instead of wrapping."""
     samples = np.frombuffer(data, dtype="<i2")

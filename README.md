@@ -167,6 +167,12 @@ processing. Live translation keeps streaming continuously. See
 [button controls](docs/pico-buttons.md). GPS simulation is explicit and walking
 navigation is disabled by default pending field validation.
 
+For natural offline English speech using Piper, see
+[offline speech setup](docs/OFFLINE_SPEECH.md).
+
+For five-press Button 3 activation of native Gemini Live AI conversation, see
+[Live AI setup and free-tier requirements](docs/LIVE_AI_SETUP.md).
+
 ### 📋 Prerequisites
 
 1. **Python 3.10+** (tested on Python 3.13)
