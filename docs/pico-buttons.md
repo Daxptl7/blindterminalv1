@@ -138,3 +138,34 @@ Set `morse_port` to the actual device, or an empty string to enable the existing
 auto-detection (avoid auto-detection when multiple serial gadgets are attached).
 The current workspace has no visible USB modem device, so these hardware checks
 and uploading the replacement firmware still need to be performed on the device.
+
+## Updating a Pi that uses a standby listener
+
+`git pull` updates host files; it does not restart an already running app or
+change the firmware on the Pico. With the device's `standby_listener.py`, start
+the product by holding Button 3 for five seconds. Avoid also launching `main.py`
+or `scripts/run_pi.sh` from SSH while standby still owns the Pico port.
+
+The standby listener's `with serial.Serial(...)` closes its port before its
+blocking `subprocess.run(...)` launches BlindAssist. The standby process remains
+alive while waiting for the child, but should not hold the serial port then.
+After the child exits it opens the port again; that is normal standby behavior.
+
+BlindAssist now requests an exclusive POSIX serial lock on both startup and
+reconnection, matching the standby listener. An overlapping launch reports that
+the port is already in use instead of bypassing the listener's lock. Other serial
+tools may ignore this cooperative lock, so disconnect their serial sessions.
+For a manual SSH test, first stop the actual standby service temporarily; its
+unit name must be identified on the Pi rather than assumed.
+
+Check ownership while BlindAssist is running, before stopping it:
+
+```bash
+sudo fuser -v /dev/ttyACM0
+pgrep -af '[s]tandby_listener.py|[p]ython.*main.py'
+```
+
+Only the main application should own the port during a product session. Seeing
+both parent and child in the process list alone does not prove a conflict. If
+there is only one port owner when reads fail, inspect the contemporaneous kernel
+USB log for disconnects/resets and check the cable and power on the device.

@@ -39,8 +39,10 @@ can actually be TOLD the buttons stopped working.
 """
 
 import glob
+import errno
 import json
 import logging
+import os
 import queue
 import threading
 import time
@@ -111,6 +113,23 @@ def find_pico_port():
     return candidates[0]
 
 
+def _open_pico_serial(port, baudrate):
+    """Honor the standby listener's POSIX lock before touching the Pico port."""
+    options = {"timeout": 1}
+    if os.name == "posix":
+        options["exclusive"] = True
+    try:
+        return serial.Serial(port, baudrate, **options)
+    except serial.SerialException as error:
+        if getattr(error, "errno", None) in (errno.EAGAIN, errno.EWOULDBLOCK):
+            raise serial.SerialException(
+                error.errno,
+                f"Pico port {port} is already in use. Close the other reader, or "
+                "start BlindAssist through the standby listener instead of launching a second copy."
+            ) from error
+        raise
+
+
 class MorseSerial:
     def __init__(self, baudrate: int = 115200, on_state_change=None):
         """
@@ -123,7 +142,7 @@ class MorseSerial:
         self.baudrate = baudrate
         self.on_state_change = on_state_change
         self.port = find_pico_port()
-        self.ser = serial.Serial(self.port, baudrate, timeout=1)
+        self.ser = _open_pico_serial(self.port, baudrate)
         self.message_queue = queue.Queue()
         self._message_router = None
         self.running = True
@@ -197,7 +216,7 @@ class MorseSerial:
         self.ser = None
         try:
             self.port = find_pico_port()
-            self.ser = serial.Serial(self.port, self.baudrate, timeout=1)
+            self.ser = _open_pico_serial(self.port, self.baudrate)
             try:
                 self.ser.reset_input_buffer()
             except Exception:
