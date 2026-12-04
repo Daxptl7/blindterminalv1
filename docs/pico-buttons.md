@@ -41,6 +41,15 @@ changes the processing policy, and an unavailable earphone route never causes
 the result to be read on the speaker. Live translation remains continuous on its
 configured live output and does not ask after every sentence.
 
+While Mode 1 is reading an OCR document, press Button 3 once to pause speech
+and ask whether to skip the remaining reading. Button 1 confirms and moves
+directly to “Would you like an explanation?” Button 2, or no answer before the
+choice timeout, resumes from the start of the interrupted section on the same
+earphone/speaker output. The full scanned text remains available for the
+explanation, including sections that were skipped. Button 1 and Button 2 during
+document playback do not request a skip. During capture and OCR processing,
+Button 3 retains its existing three-press cancellation behavior.
+
 While Mode 3 is reading an answer, Button 1 once interrupts the current speech
 and its remaining sections. The device goes directly to the follow-up recording
 prompt, keeping the generated answer as recent conversation context and noting

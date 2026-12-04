@@ -71,7 +71,7 @@ class PrivacyButtonTests(unittest.TestCase):
 
 class ExplanationButtonTests(unittest.TestCase):
     def scope(self):
-        names = {'mode_ocr_scan', '_select_with_buttons', '_button_choice', '_drain_button_messages',
+        names = {'mode_ocr_scan', '_speak_ocr_document', '_select_with_buttons', '_button_choice', '_drain_button_messages',
                  '_ask_ai_cancellable', '_process_cancellable'}
         nodes = [n for n in ast.parse(Path('main.py').read_text()).body
                  if isinstance(n, ast.FunctionDef) and n.name in names]

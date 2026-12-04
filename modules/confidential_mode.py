@@ -214,11 +214,14 @@ def speak_document_with_privacy_check(
     choose_output=None,
     stop_check=None,
     before_play=None,
+    on_interrupt=None,
 ):
     """Read one completed result using per-utterance audio routing.
 
     Every chunk of a long result uses the chosen output. The global output
     and processing policy are never changed by the result's route.
+    An optional interruption callback returns True to skip the rest, or False
+    to repeat the interrupted chunk on the same output.
     """
     chunks = split_text_for_speech(text, max_chars=chunk_chars)
     if not chunks:
@@ -231,10 +234,18 @@ def speak_document_with_privacy_check(
     if before_play:
         before_play()
     for chunk in chunks:
-        if speak_fn:
-            speak_fn(chunk, lang=lang_code, block=True, device=device, stop_check=stop_check)
-        else:
-            tts.speak_on_device(chunk, device, lang=lang_code, block=True, stop_check=stop_check)
+        while True:
+            try:
+                if speak_fn:
+                    speak_fn(chunk, lang=lang_code, block=True, device=device, stop_check=stop_check)
+                else:
+                    tts.speak_on_device(chunk, device, lang=lang_code, block=True, stop_check=stop_check)
+                break
+            except tts.SpeechCancelled:
+                if on_interrupt is None or stop_check is None or not stop_check():
+                    raise
+                if on_interrupt():
+                    return mode
     return mode
 
 

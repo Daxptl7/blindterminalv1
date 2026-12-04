@@ -5,9 +5,28 @@ import unittest
 from unittest import mock
 
 from modules import confidential_mode
+from modules import tts
 
 
 class OCRDocumentReaderTests(unittest.TestCase):
+    def test_cancellation_without_confirmation_handler_still_propagates(self):
+        with mock.patch.object(confidential_mode, "ask_confidentiality", return_value="NORMAL"), \
+                mock.patch.object(tts, "speak_on_device", side_effect=tts.SpeechCancelled("Stopped")):
+            with self.assertRaises(tts.SpeechCancelled):
+                confidential_mode.speak_document_with_privacy_check(
+                    "Document text", "eng", stop_check=lambda: True
+                )
+
+    def test_unrequested_audio_cancellation_does_not_offer_skip(self):
+        confirm = mock.Mock()
+        with mock.patch.object(confidential_mode, "ask_confidentiality", return_value="NORMAL"), \
+                mock.patch.object(tts, "speak_on_device", side_effect=tts.SpeechCancelled("Stopped")):
+            with self.assertRaises(tts.SpeechCancelled):
+                confidential_mode.speak_document_with_privacy_check(
+                    "Document text", "eng", stop_check=lambda: False, on_interrupt=confirm
+                )
+        confirm.assert_not_called()
+
     def test_splitter_keeps_text_from_the_end_of_a_long_page(self):
         text = (
             "A first textbook sentence with enough words to require chunking. "

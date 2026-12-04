@@ -433,6 +433,44 @@ def _keyboard_input(prompt: str = "", default=None):
 
 # ── MODE HANDLERS ───────────────────────────────────────────
 
+def _speak_ocr_document(text):
+    """Let Button 3 pause OCR playback for a skip confirmation."""
+    from modules import confidential_mode
+
+    serial = _morse_serial_singleton
+    skip_requested = False
+
+    def check_skip():
+        nonlocal skip_requested
+        if not skip_requested:
+            button = serial.wait_for_raw_button(timeout=0.01)
+            skip_requested = str(button) == "3"
+        return skip_requested
+
+    def prepare_playback():
+        _drain_button_messages()
+        _speak("Press button 3 once while reading to ask to skip to the explanation question.",
+               block=True)
+
+    def confirm_skip():
+        nonlocal skip_requested
+        response = _select_with_buttons(
+            ("1", "2"),
+            "Skip the remaining reading and go to the explanation question? "
+            "Press button 1 to skip, or button 2 to continue reading.",
+        )
+        skip_requested = False
+        _drain_button_messages()
+        return response == "1"
+
+    return confidential_mode.speak_document_with_privacy_check(
+        text, "eng", serial, speak_fn=_speak,
+        stop_check=check_skip if serial is not None else None,
+        before_play=prepare_playback if serial is not None else None,
+        on_interrupt=confirm_skip if serial is not None else None,
+    )
+
+
 def mode_ocr_scan():
     """Mode 1: OCR Scan → AI → TTS"""
     logger.info("Mode 1: OCR Scan")
@@ -499,11 +537,7 @@ def mode_ocr_scan():
 
         # The page is processed before asking where to hear this result.
         try:
-            from modules import confidential_mode as _cm
-            # Safely resolve the morse serial handle -- supports both variable
-            # names used across different versions of this file.
-            _ms_ref = _morse_serial_singleton  # always defined at module level
-            document_mode = _cm.speak_document_with_privacy_check(text, "eng", _ms_ref)
+            document_mode = _speak_ocr_document(text)
             if document_mode not in ("PRIVATE", "NORMAL"):
                 return
         except Exception as e:
@@ -520,12 +554,6 @@ def mode_ocr_scan():
 
         logger.info("OCR completed (%s characters).", len(text))
 
-        # Index into RAG vector store for semantic retrieval
-        if (current_policy().allow_persistence
-                and _has("ai_query") and hasattr(_modules["ai_query"], "index_text_in_rag")):
-            if _modules["ai_query"].index_text_in_rag(text):
-                logger.info("OCR text indexed into RAG vector store.")
-
         # The selector drains before speaking, preserves presses during the
         # prompt, and starts the full response window after speech completes.
         response = _select_with_buttons(
@@ -541,6 +569,13 @@ def mode_ocr_scan():
                 _deliver_result(answer)
             else:
                 _speak("AI module is not available.")
+
+        # Index after the question flow so skipping playback cannot leave the
+        # user waiting for embeddings before hearing the explanation prompt.
+        if (current_policy().allow_persistence
+                and _has("ai_query") and hasattr(_modules["ai_query"], "index_text_in_rag")):
+            if _modules["ai_query"].index_text_in_rag(text):
+                logger.info("OCR text indexed into RAG vector store.")
 
     finally:
         # UPDATED FOR NEW ocr.py: release_camera() takes no arguments and
