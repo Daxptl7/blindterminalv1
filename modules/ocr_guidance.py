@@ -1,7 +1,7 @@
 """Local framing guidance for printed pages and phone screens.
 
-Preview analysis never transcribes or uploads text. Capture requires steady,
-visible, sharp text; uncertain framing gets a bounded correction window.
+Preview analysis never transcribes or uploads text. Automatic capture requires
+steady, visible, sharp text. Button 1 can explicitly request a capture instead.
 """
 from dataclasses import dataclass
 from bisect import bisect_left, bisect_right
@@ -296,26 +296,60 @@ class GuidanceGate:
         return ready, speak
 
 
-def guided_capture(camera, speak, stop_check, config):
+def guided_capture(camera, speak, stop_check, config, *, capture_check=None):
     """Guide, capture, and allow a bounded recapture without leaving OCR mode."""
     analyzer, gate = FrameAnalyzer(config), GuidanceGate(config)
     stopped = stop_check or (lambda: False)
-    speak("Keep the page or phone still and move the camera when I guide you. "
-          "Left and right mean sliding sideways. Up and down mean sliding toward "
-          "the top or bottom of the text, not moving closer or farther away. "
-          "For a phone, turn on the screen and stop scrolling. I will take the picture automatically.")
-    deadline = time.monotonic() + number(config, "ocr_guidance_timeout_s", 10, 300)
+
+    def manual_requested():
+        return capture_check is not None and capture_check()
+
+    def say(message):
+        if capture_check is None:
+            speak(message)
+        else:
+            speak(message, stop_check=lambda: stopped() or manual_requested())
+
+    def capture_now():
+        # The user explicitly accepts the current framing. Take one still,
+        # bypassing stability gates and post-capture readability rejection.
+        camera.stop_preview()
+        frame = camera.capture(stop_check=stopped, single_frame=True)
+        if stopped():
+            return None, "OCR scan cancelled."
+        if frame is None:
+            return None, "Image capture failed. Please try again."
+        speak("Picture taken. You can relax your hand while I read.")
+        return frame, ""
+
     attempts = int(number(config, "ocr_guidance_capture_attempts", 1, 3))
     missing_since = None
     last_assessment = Assessment("search", "Aim at the page or lit phone screen.")
     try:
         if stopped():
             return None, "OCR scan cancelled."
+        say(("Press button 1 once to take the picture now, or wait for automatic guidance. "
+             if capture_check is not None else "")
+            + "Keep the page or phone still and move the camera when I guide you. "
+            "Left and right mean sliding sideways. Up and down mean sliding toward "
+            "the top or bottom of the text, not moving closer or farther away. "
+            "For a phone, turn on the screen and stop scrolling. I will take the picture automatically.")
+        if stopped():
+            return None, "OCR scan cancelled."
+        if manual_requested():
+            return capture_now()
+        deadline = time.monotonic() + number(config, "ocr_guidance_timeout_s", 10, 300)
         if not camera.start_preview():
+            if stopped():
+                return None, "OCR scan cancelled."
+            if manual_requested():
+                return capture_now()
             return None, "OCR guidance unavailable. Camera preview could not start. Please try again."
         while time.monotonic() < deadline:
             if stopped():
                 return None, "OCR scan cancelled."
+            if manual_requested():
+                return capture_now()
             frame = camera.preview_frame()
             now = time.monotonic()
             if frame is None:
@@ -332,7 +366,7 @@ def guided_capture(camera, speak, stop_check, config):
                 if gate.repeats > 1 and assessment.code in ("search", "blur"):
                     message = ("Keep the camera facing the text straight on. If using a phone, "
                                "tilt the phone slightly to move reflections away, then hold still.")
-                speak(message)
+                say(message)
                 # Reassess fresh frames after speech; pre-prompt stability must
                 # not trigger capture while the user is following a correction.
                 analyzer.previous = None
@@ -340,14 +374,18 @@ def guided_capture(camera, speak, stop_check, config):
                 gate.since = time.monotonic()
             if stopped():
                 return None, "OCR scan cancelled."
+            if manual_requested():
+                return capture_now()
             if ready:
                 if assessment.code == "ready":
-                    speak("Text is in position. Hold still while I take the picture.")
+                    say("Text is in position. Hold still while I take the picture.")
                 else:
-                    speak("I can see steady text, but I cannot confirm the whole page fits. "
+                    say("I can see steady text, but I cannot confirm the whole page fits. "
                           "Hold still. I will photograph the visible text now.")
                 if stopped():
                     return None, "OCR scan cancelled."
+                if manual_requested():
+                    return capture_now()
                 camera.stop_preview()
                 # Keep camera ownership on this thread. A cancelled background
                 # capture must never overlap release or the next scan.
@@ -363,10 +401,12 @@ def guided_capture(camera, speak, stop_check, config):
                     return frame, ""
                 if attempts <= 0:
                     return None, "OCR guidance unavailable. I could not capture clear text. Please select scan to try again."
-                speak("That picture was not clear enough. Let us try once more. " +
+                say("That picture was not clear enough. Let us try once more. " +
                       (check.message if check else "Keep the camera aimed at the text."))
                 if stopped():
                     return None, "OCR scan cancelled."
+                if manual_requested():
+                    return capture_now()
                 # Give the user a fresh positioning window for the recapture.
                 deadline = time.monotonic() + number(config, "ocr_guidance_timeout_s", 10, 300)
                 analyzer, gate = FrameAnalyzer(config), GuidanceGate(config)
@@ -374,6 +414,10 @@ def guided_capture(camera, speak, stop_check, config):
                     return None, "OCR guidance unavailable. Camera preview could not restart."
                 missing_since = None
             time.sleep(.15)
+        if stopped():
+            return None, "OCR scan cancelled."
+        if manual_requested():
+            return capture_now()
         return None, "OCR positioning timed out. " + last_assessment.message + " Select scan to try again."
     finally:
         camera.stop_preview()

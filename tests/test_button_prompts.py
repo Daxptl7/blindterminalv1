@@ -1,4 +1,5 @@
 import ast
+import threading
 from pathlib import Path
 import unittest
 from unittest import mock
@@ -83,10 +84,10 @@ class ExplanationButtonTests(unittest.TestCase):
         ai = mock.Mock()
         ai.ask_ai.return_value = 'Explanation'
         from modules.privacy_policy import current_policy
-        scope = dict(current_policy=current_policy, time=time, logger=mock.Mock(), _modules={'ocr':ocr, 'ai_query':ai},
+        scope = dict(current_policy=current_policy, time=time, threading=threading, logger=mock.Mock(), _modules={'ocr':ocr, 'ai_query':ai},
                      _has=lambda name: name in ('ocr', 'ai_query'), _speak=mock.Mock(),
                      _flush_speech=mock.Mock(), _deliver_result=mock.Mock(), _morse_serial_singleton=serial,
-                     _button3_stop_signal=lambda: (None, mock.Mock()),
+                     _button3_stop_signal=lambda **kwargs: (None, mock.Mock()),
                      _BUTTON_CHOICE_TIMEOUT_S=15, _BUTTON_DOUBLE_WINDOW_S=2,
                      _keyboard_input=mock.Mock(return_value=None))
         exec(compile(ast.Module(body=nodes, type_ignores=[]), 'main.py', 'exec'), scope)

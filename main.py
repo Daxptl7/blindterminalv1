@@ -255,12 +255,14 @@ _STOP_PRESSES = int(_settings.get("voice_stop_press_count", 3))
 _STOP_PRESS_WINDOW_S = float(_settings.get("voice_stop_press_window_seconds", 4.0))
 
 
-def _button3_stop_signal(required_presses=None, confirm_stops=False):
+def _button3_stop_signal(required_presses=None, confirm_stops=False, *, capture_event=None):
     """Watch Button 3 in the background; return (stop_check, cancel).
 
     stop_check() is polled by voice.listen() and returns True once Button 3 has
     been pressed the requested number of times in a row, each within
     _STOP_PRESS_WINDOW_S of the last. cancel() stops the watcher thread.
+    OCR can also pass capture_event to receive Button 1 through this same
+    queue consumer, rather than starting a competing button reader.
 
     Live Translation passes ``required_presses=2`` and ``confirm_stops=True``
     because its public control is a double-press. Voice recording keeps the
@@ -298,6 +300,9 @@ def _button3_stop_signal(required_presses=None, confirm_stops=False):
                 time.sleep(0.3)
                 continue
             if msg is None:
+                continue
+            if capture_event is not None and msg == "RAW:1":
+                capture_event.set()
                 continue
 
             now = time.time()
@@ -488,16 +493,25 @@ def mode_ocr_scan():
 
     try:
         _drain_button_messages()
-        stop_check, stop_watcher = _button3_stop_signal()
+        capture_requested = threading.Event()
+        stop_check, stop_watcher = _button3_stop_signal(capture_event=capture_requested)
         try:
             if stop_check is not None:
                 _speak(f"Press button 3 {_STOP_PRESSES} times to cancel scanning.", block=True)
-            def guidance_speak(message):
+            def guidance_speak(message, stop_check=None):
                 # Wait for each short prompt; the preview reader keeps only
-                # the newest image while speech plays.
-                _speak(message, block=True)
+                # the newest image while speech plays. A capture request can
+                # interrupt guidance without cancelling the OCR operation.
+                if not _has("tts"):
+                    return _speak(message, block=True)
+                try:
+                    return _speak(message, block=True, stop_check=stop_check)
+                except _modules["tts"].SpeechCancelled:
+                    if stop_check is None or not stop_check():
+                        raise
             text = _modules["ocr"].scan_and_read(
-                lang='eng', speak_fn=guidance_speak, stop_check=stop_check)
+                lang='eng', speak_fn=guidance_speak, stop_check=stop_check,
+                capture_check=capture_requested.is_set)
             if stop_check and stop_check():
                 text = "OCR scan cancelled."
         except KeyboardInterrupt:

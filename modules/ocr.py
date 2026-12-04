@@ -29,6 +29,7 @@ import json
 import math
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from PIL import Image
 
@@ -90,6 +91,8 @@ def _load_config() -> dict:
         "ocr_capture_width": 4608,
         "ocr_capture_height": 2592,
         "ocr_capture_quality": 95,
+        "ocr_save_images_enabled": True,
+        "ocr_image_directory": "/mnt/aet_usb/data",
         "ocr_autofocus_mode": "auto",
         "ocr_autofocus_range": "full",
         "ocr_autofocus_speed": "normal",
@@ -383,9 +386,9 @@ class CameraManager:
         return False
 
     # ── capture ───────────────────────────────────────────────────────────────
-    def capture(self, stop_check=None) -> "cv2 frame | None":
+    def capture(self, stop_check=None, *, single_frame=False) -> "cv2 frame | None":
         """Captures one BGR frame from whichever camera is active."""
-        capture_frames = _config_int("ocr_capture_frames", 3, 1, 5)
+        capture_frames = 1 if single_frame else _config_int("ocr_capture_frames", 3, 1, 5)
 
         if self._cam_type == "rpicam":
             best = None
@@ -1443,15 +1446,44 @@ def _extract_serialized(engine, image, lang, stop_check):
         lock.release()
 
 
-def scan_and_read(lang: str = "eng", speak_fn=None, stop_check=None) -> str:
+def scan_and_read(lang: str = "eng", speak_fn=None, stop_check=None, capture_check=None) -> str:
     from modules.processing_feedback import ProcessingCancelled
     try:
-        return _scan_and_read(lang, speak_fn, stop_check)
+        return _scan_and_read(lang, speak_fn, stop_check, capture_check)
     except ProcessingCancelled:
         return "OCR scan cancelled."
 
 
-def _scan_and_read(lang: str = "eng", speak_fn=None, stop_check=None) -> str:
+def _save_ocr_image(image: Image.Image) -> Path | None:
+    """Keep the accepted full-resolution OCR image, when persistence is allowed."""
+    from modules.privacy_policy import current_policy
+    if not current_policy().allow_persistence or not _config.get("ocr_save_images_enabled", True):
+        return None
+
+    directory = Path(_config.get("ocr_image_directory", "/mnt/aet_usb/data")).expanduser()
+    saved_path = None
+    try:
+        # Create the data folder only when its parent already exists. A missing
+        # USB path should not create a replacement directory tree on the Pi.
+        directory.mkdir(exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
+        with tempfile.NamedTemporaryFile(
+            dir=directory, prefix=f"ocr_{stamp}_", suffix=".jpg", delete=False
+        ) as output:
+            saved_path = Path(output.name)
+            image.save(output, format="JPEG", quality=95)
+        logger.info("OCR image saved | path=%s size=%sx%s", saved_path, *image.size)
+        return saved_path
+    except (OSError, ValueError):
+        if saved_path is not None:
+            try:
+                saved_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+
+
+def _scan_and_read(lang: str = "eng", speak_fn=None, stop_check=None, capture_check=None) -> str:
     """
     Captures one frame and returns the extracted text.
 
@@ -1460,6 +1492,8 @@ def _scan_and_read(lang: str = "eng", speak_fn=None, stop_check=None) -> str:
         speak_fn: optional blocking prompt callback; enables guided positioning.
         stop_check: optional cancellation predicate. Existing callers without
             speak_fn retain immediate capture behavior.
+        capture_check: optional Button 1 predicate for manual capture during
+            guidance. With this option, speak_fn must accept stop_check too.
 
     Returns:
         Extracted text string, or an error message starting with "OCR".
@@ -1469,7 +1503,8 @@ def _scan_and_read(lang: str = "eng", speak_fn=None, stop_check=None) -> str:
 
     if speak_fn is not None and _config.get("ocr_guidance_enabled", True):
         from modules.ocr_guidance import guided_capture
-        frame, status = guided_capture(_camera, speak_fn, stop_check, _config)
+        frame, status = guided_capture(_camera, speak_fn, stop_check, _config,
+                                       capture_check=capture_check)
         if frame is None:
             return status
     else:
@@ -1488,6 +1523,15 @@ def _scan_and_read(lang: str = "eng", speak_fn=None, stop_check=None) -> str:
     except Exception as e:
         logger.error(f"Frame conversion error: {e}")
         return "Image processing error."
+
+    try:
+        _save_ocr_image(pil_image)
+    except (OSError, ValueError, TypeError) as error:
+        logger.warning("OCR image could not be saved (%s).", type(error).__name__)
+        if speak_fn:
+            speak_fn("I could not save this picture to storage. I will continue reading.")
+    if stop_check and stop_check():
+        return "OCR scan cancelled."
 
     from modules.processing_feedback import run_with_feedback, ProcessingCancelled
 

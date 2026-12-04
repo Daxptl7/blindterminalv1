@@ -1,5 +1,6 @@
 """Framing decisions and guided scan lifecycle without physical cameras."""
 import unittest
+import threading
 from unittest import mock
 import cv2
 import numpy as np
@@ -214,10 +215,10 @@ class ModeTests(unittest.TestCase):
         cancel = mock.Mock()
         serial = mock.Mock()
         serial.wait_for_raw_button.return_value = 1
-        scope = dict(logger=mock.Mock(), _has=lambda name: name == 'ocr',
+        scope = dict(logger=mock.Mock(), threading=threading, _has=lambda name: name == 'ocr',
                      _modules={'ocr': module}, _speak=speak,
                      _drain_button_messages=mock.Mock(),
-                     _button3_stop_signal=lambda: (lambda: False, cancel),
+                     _button3_stop_signal=lambda **kwargs: (lambda: False, cancel),
                      _STOP_PRESSES=3, _morse_serial_singleton=serial)
         exec(compile(ast.Module(body=[node], type_ignores=[]), 'main.py', 'exec'), scope)
         scope['mode_ocr_scan']()

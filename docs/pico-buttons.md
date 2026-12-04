@@ -8,6 +8,11 @@ split a slowly entered menu digit. A longer pause resets the partial digit.
 `morse_menu_symbol_gap_seconds` in host settings changes this menu-only limit.
 Ordinary Morse text entry retains the 1.5-second letter pause.
 
+During OCR positioning guidance, Button 1 once interrupts the guidance and
+takes one photograph at the current camera aim. It bypasses automatic framing
+and readability checks, then saves the photo and starts the normal OCR reader.
+Button 3's configured three-press stop still cancels scanning or processing.
+
 ## Optional Live AI conversation
 
 When configured and enabled, five press-and-release clicks of Button 3 within

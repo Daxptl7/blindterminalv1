@@ -2,6 +2,7 @@
 import ast
 from collections import deque
 from pathlib import Path
+import threading
 import time
 import unittest
 from unittest import mock
@@ -39,10 +40,10 @@ class OCRPlaybackSkipTests(unittest.TestCase):
         self.deliver = mock.Mock()
         modules = {"ocr": self.ocr, "privacy": privacy, "ai_query": self.ai}
         self.scope = dict(
-            time=time, logger=mock.Mock(), current_policy=current_policy,
+            time=time, threading=threading, logger=mock.Mock(), current_policy=current_policy,
             _morse_serial_singleton=self.serial, _modules=modules,
             _has=lambda name: name in modules, _speak=self.speak,
-            _button3_stop_signal=lambda: (None, mock.Mock()),
+            _button3_stop_signal=lambda **kwargs: (None, mock.Mock()),
             _BUTTON_CHOICE_TIMEOUT_S=15, _BUTTON_DOUBLE_WINDOW_S=2,
             _keyboard_input=mock.Mock(return_value=None), _flush_speech=mock.Mock(),
             _ask_ai_cancellable=self.ask, _deliver_result=self.deliver,

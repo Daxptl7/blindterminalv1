@@ -11,6 +11,12 @@ and announces this before reading. Preview guidance always runs locally.
    time: light, movement, framing, distance, or focus. Directions describe camera
    movement in the configured upright view. An uncertain view gets a search
    instruction rather than an invented direction.
+   **Press Button 1 once at any time during guidance to take a picture now.**
+   This interrupts the spoken guidance and requests one full-resolution still
+   at the current aim, without waiting for stable framing or rejecting the still
+   for blur, darkness or missing text. The camera still needs its autofocus and
+   capture time. The image goes directly to the normal save-and-OCR pipeline;
+   online OCR still needs an allowed cloud session, configured key and connection.
 3. A stable view must remain in position for at least one second before capture.
    Corrections can repeat after ten seconds, up to three times per continuous
    instruction. Search/focus reminders include screen reflections and camera angle.
@@ -27,7 +33,7 @@ and announces this before reading. Preview guidance always runs locally.
    earphone/speaker output after processing. Only that result uses the selected
    output. Button 3's configured stop count cancels scanning.
 
-There is no forced capture of dark, moving, blurry or unrecognized views. A
+Automatic guidance never forces capture of dark, moving, blurry or unrecognized views. A
 positioning timeout gives an actionable instruction and returns to the menu.
 The framing grace period requires consecutive readable preview observations;
 elapsed time alone cannot trigger a capture. The old
@@ -52,6 +58,28 @@ original still remains full resolution for local OCR. A requested PNG is used
 only when it fits the byte budget; otherwise JPEG is used. Upload copies stay in
 memory. The image is sent inline in one request, following Google's
 [image input documentation](https://ai.google.dev/gemini-api/docs/image-understanding).
+
+## Saved OCR photographs
+
+Normal scans also save the accepted, upright photograph as a full-resolution
+JPEG in `/mnt/aet_usb/data`, before recognition starts. Names such as
+`ocr_20261204T100000_123456Z_abcd1234.jpg` contain a UTC timestamp and a unique
+suffix, so later scans do not overwrite earlier photos. Preview frames and
+discarded burst frames are not archived. The saved image remains even if online
+or local recognition fails, and skipping speech does not delete it.
+
+`ocr_image_directory` changes the destination; `ocr_save_images_enabled: false`
+disables saving. The `data` folder is created if its parent directory exists.
+The USB drive must be mounted and writable by the user running BlindAssist.
+A missing destination or a full/read-only drive produces a warning and reading
+continues. Explicit private processing (`allow_persistence=False`) saves no
+image; choosing earphones alone does not disable saving. Photos are retained
+until you remove them.
+
+The Pi camera's temporary `aet_ocr_cap_*.jpg` files are still deleted after
+loading. The archive is a separate JPEG copy at the accepted frame's resolution.
+
+## Online request limits
 
 Each online attempt has a 60-second request timeout, with at most two attempts
 inside a 95-second overall online budget. The caller stops waiting at that budget

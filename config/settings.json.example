@@ -65,6 +65,8 @@
   "ocr_capture_width": 4608,
   "ocr_capture_height": 2592,
   "ocr_capture_quality": 95,
+  "ocr_save_images_enabled": true,
+  "ocr_image_directory": "/mnt/aet_usb/data",
   "ocr_autofocus_mode": "auto",
   "ocr_autofocus_range": "full",
   "ocr_autofocus_speed": "normal",
