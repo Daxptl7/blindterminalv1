@@ -249,6 +249,18 @@ class BridgeAndControllerTests(unittest.TestCase):
                 mock.patch.object(bridge, "get_message", return_value=TimedButtonMessage("CONFIRM", 14.5)):
             self.assertTrue(bridge.wait_for_confirm(timeout=5))
 
+    def test_two_raw_button3_presses_confirm_shutdown_even_without_confirm_token(self):
+        bridge = self.bridge()
+        for msg in ("RAW:3", "WORD_SPACE", "RAW:3"):
+            bridge.message_queue.put(msg)
+        self.assertTrue(bridge.wait_for_confirm(timeout=1))
+
+    def test_single_raw_button3_press_does_not_confirm_shutdown(self):
+        bridge = self.bridge()
+        for msg in ("RAW:3", "WORD_SPACE"):
+            bridge.message_queue.put(msg)
+        self.assertFalse(bridge.wait_for_confirm(timeout=0.2))
+
     def test_controller_releases_normal_audio_before_starting_and_ending_live(self):
         bridge = self.bridge()
         events = []

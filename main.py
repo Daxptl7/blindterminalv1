@@ -1909,7 +1909,14 @@ def main():
                 # single tap. Modes 1-9 don't need this — you can always just
                 # return to the menu from them.
                 if _morse_serial_singleton is not None:
-                    _speak("Shutdown requested. Double-press button 3 within 5 seconds to confirm, or wait to cancel.")
+                    # Drop stale presses before speaking, then block until the
+                    # prompt finishes so the 5-second confirmation window does
+                    # not expire while TTS is still reading the instructions.
+                    _drain_button_messages()
+                    _speak(
+                        "Shutdown requested. Double-press button 3 within 5 seconds to confirm, or wait to cancel.",
+                        block=True,
+                    )
                     confirmed = _morse_serial_singleton.wait_for_confirm(timeout=5)
                 else:
                     ans = (_keyboard_input("Confirm shutdown? (y/n): ", default="") or "").lower()

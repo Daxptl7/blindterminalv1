@@ -435,11 +435,11 @@ class MorseSerial:
     def wait_for_confirm(self, timeout=5):
         """
         SAFETY GATE for destructive actions (shutdown): waits for a
-        CONFIRM message (double-press of Button 3, the same gesture used
-        to send a typed sentence) within `timeout` seconds. Returns True
-        if confirmed, False if the window expired (i.e. treat as
-        cancelled — nothing destructive happens on a timeout or a
-        single accidental tap).
+        double-press of Button 3 within `timeout` seconds — either a firmware
+        CONFIRM message or two RAW:3 press events (so normal-paced double
+        clicks slower than the firmware's 500 ms window still confirm).
+        Returns True if confirmed, False if the window expired (i.e. treat as
+        cancelled — nothing destructive happens on a timeout or a single tap).
         """
         router = getattr(self, "_message_router", None)
         clock = time.monotonic if router is not None else time.time
@@ -447,11 +447,16 @@ class MorseSerial:
         # Gesture reservation must not discard a confirmation physically made
         # within the original window. Replayed events retain their timestamps.
         release_deadline = deadline + (router.config.trigger_window if router is not None else 0)
+        raw3_count = 0
         while clock() < release_deadline:
             remaining = release_deadline - clock()
             msg = self.get_message(timeout=max(0.1, remaining))
-            if msg == "CONFIRM" and getattr(msg, "timestamp", clock()) <= deadline:
-                return True
+            if msg in ("CONFIRM", "RAW:3") and getattr(msg, "timestamp", clock()) <= deadline:
+                if msg == "CONFIRM":
+                    return True
+                raw3_count += 1
+                if raw3_count >= 2:
+                    return True
         return False
 
     def close(self):

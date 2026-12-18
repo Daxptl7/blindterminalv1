@@ -125,3 +125,54 @@ class ExplanationButtonTests(unittest.TestCase):
             scope['mode_ocr_scan']()
         ai.ask_ai.assert_not_called()
         self.assertFalse(any('Would you like' in c.args[0] for c in scope['_speak'].call_args_list))
+
+
+class ShutdownConfirmTests(unittest.TestCase):
+    def test_shutdown_prompt_blocks_and_exits_when_confirmed(self):
+        import main
+
+        serial_stub = mock.Mock()
+        serial_stub.get_message.return_value = None
+        serial_stub.wait_for_confirm.return_value = True
+        spoken = []
+        main._shutdown_done = False
+        try:
+            with mock.patch.object(main, "_morse_serial_singleton", serial_stub), \
+                    mock.patch.object(main, "_live_ai_controller", None), \
+                    mock.patch.object(main, "_get_menu_choice", return_value="0"), \
+                    mock.patch.object(main, "_speak", side_effect=lambda text, **kw: spoken.append((text, kw))), \
+                    mock.patch.object(main, "_setup_live_ai"), \
+                    mock.patch.object(main, "shutdown") as shutdown_mock, \
+                    mock.patch.dict(main._settings, {"release_profile": "dev"}):
+                rc = main.main()
+            self.assertEqual(rc, 0)
+            shutdown_mock.assert_called_once()
+            prompt_calls = [c for c in spoken if "Double-press button 3" in c[0]]
+            self.assertEqual(len(prompt_calls), 1)
+            self.assertTrue(prompt_calls[0][1].get("block"))
+        finally:
+            main._shutdown_done = False
+
+    def test_shutdown_cancels_when_not_confirmed_then_exits_on_confirm(self):
+        import main
+
+        serial_stub = mock.Mock()
+        serial_stub.get_message.return_value = None
+        serial_stub.wait_for_confirm.side_effect = [False, True]
+        spoken = []
+        main._shutdown_done = False
+        try:
+            with mock.patch.object(main, "_morse_serial_singleton", serial_stub), \
+                    mock.patch.object(main, "_live_ai_controller", None), \
+                    mock.patch.object(main, "_get_menu_choice", side_effect=["0", "0"]), \
+                    mock.patch.object(main, "_speak", side_effect=lambda text, **kw: spoken.append((text, kw))), \
+                    mock.patch.object(main, "_setup_live_ai"), \
+                    mock.patch.object(main, "shutdown") as shutdown_mock, \
+                    mock.patch.dict(main._settings, {"release_profile": "dev"}):
+                rc = main.main()
+            self.assertEqual(rc, 0)
+            shutdown_mock.assert_called_once()
+            self.assertTrue(any("Shutdown cancelled" in text for text, _ in spoken))
+            self.assertTrue(any("Confirmed. Shutting down." in text for text, _ in spoken))
+        finally:
+            main._shutdown_done = False
