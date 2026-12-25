@@ -281,5 +281,54 @@ class SingleStillTests(unittest.TestCase):
             self.assertEqual(capture.call_count, 3)
 
 
+class ShutterSoundTests(unittest.TestCase):
+    def test_manual_and_auto_guidance_capture_play_shutter_sound(self):
+        frame = np.zeros((40, 60, 3), dtype=np.uint8)
+        camera = mock.Mock()
+        camera.start_preview.return_value = True
+        camera.preview_frame.return_value = frame
+        camera.capture.return_value = frame
+        speak = mock.Mock()
+
+        analyzer = mock.Mock()
+        analyzer.assess.return_value = ocr_guidance.Assessment("ready", "Ready.")
+        gate = mock.Mock()
+        gate.update.return_value = (True, False)
+        gate.repeats = 1
+
+        with mock.patch.object(ocr_guidance, "_play_shutter_sound") as shutter, \
+                mock.patch.object(ocr_guidance.time, "sleep"), \
+                mock.patch.object(ocr_guidance.time, "monotonic", side_effect=itertools.count()), \
+                mock.patch.object(ocr_guidance, "FrameAnalyzer", return_value=analyzer), \
+                mock.patch.object(ocr_guidance, "GuidanceGate", return_value=gate):
+            # Manual Button 1 capture
+            got_frame, status = ocr_guidance.guided_capture(
+                camera, speak, lambda: False, {}, capture_check=lambda: True
+            )
+            self.assertIs(got_frame, frame)
+            self.assertEqual(status, "")
+            shutter.assert_called_once()
+
+            shutter.reset_mock()
+            # Automatic guidance capture
+            got_frame, status = ocr_guidance.guided_capture(
+                camera, speak, lambda: False, {}
+            )
+            self.assertIs(got_frame, frame)
+            self.assertEqual(status, "")
+            shutter.assert_called_once()
+
+    def test_shutter_sound_routes_strictly_to_connected_earphones(self):
+        proc = mock.Mock(returncode=0)
+        with mock.patch.object(tts, "resolve_output_device", return_value="plughw:3,0"), \
+                mock.patch.object(tts, "connected_earphone_device", return_value="plughw:3,0"), \
+                mock.patch.object(tts.shutil, "which", return_value="/usr/bin/aplay"), \
+                mock.patch.object(tts.subprocess, "run", return_value=proc) as run_cmd:
+            self.assertTrue(tts.play_shutter_sound())
+        cmd = run_cmd.call_args.args[0]
+        self.assertEqual(cmd[:4], ["/usr/bin/aplay", "-q", "-D", "plughw:3,0"])
+        self.assertTrue(cmd[4].endswith("audio/shutter.wav"))
+
+
 if __name__ == "__main__":
     unittest.main()

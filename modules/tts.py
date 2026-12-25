@@ -1274,6 +1274,108 @@ def shutdown():
         _tts_manager.shutdown()
 
 
+def _build_shutter_wav() -> bytes:
+    """Synthesize a crisp two-click camera shutter WAV in memory."""
+    import io
+    import math
+    import random
+    import struct
+    import wave
+
+    rate = 24000
+    rng = random.Random(42)
+    n_samples = int(rate * 0.105)
+    samples = [0.0] * n_samples
+    prev = 0.0
+    hp_noise = []
+    for _ in range(n_samples):
+        w = rng.uniform(-1.0, 1.0)
+        hp_noise.append((w - prev) * 0.5)
+        prev = w
+
+    for i in range(int(rate * 0.024)):
+        t = i / rate
+        env = min(1.0, t / 0.001) * math.exp(-t / 0.0045)
+        samples[i] += 0.70 * env * (0.45 * math.sin(2 * math.pi * 2500 * t) + 0.55 * hp_noise[i])
+
+    c2_start = int(rate * 0.062)
+    for i in range(c2_start, n_samples):
+        t = (i - c2_start) / rate
+        env = min(1.0, t / 0.0008) * math.exp(-t / 0.0055)
+        tone = (
+            0.35 * math.sin(2 * math.pi * 3400 * t)
+            + 0.25 * math.sin(2 * math.pi * 1850 * t)
+            + 0.65 * hp_noise[i]
+        )
+        samples[i] += 0.95 * env * tone
+
+    peak = max(abs(s) for s in samples) or 1.0
+    scale = 28000.0 / peak
+    pcm = struct.pack("<" + "h" * n_samples, *(max(-32767, min(32767, int(s * scale))) for s in samples))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes(pcm)
+    return buf.getvalue()
+
+
+def play_shutter_sound() -> bool:
+    """Play a crisp camera shutter click on the active output (earphones if connected)."""
+    wav_path = BASE_DIR / "audio" / "shutter.wav"
+    tmp_path = None
+    try:
+        if not wav_path.is_file():
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                tmp.write(_build_shutter_wav())
+                tmp_path = tmp.name
+            target = Path(tmp_path)
+        else:
+            target = wav_path
+
+        device = resolve_output_device()
+        earphone = connected_earphone_device()
+        if device not in (None, "default"):
+            _release_mixer()
+            aplay = shutil.which("aplay")
+            if aplay:
+                res = subprocess.run(
+                    [aplay, "-q", "-D", device, str(target)],
+                    timeout=3,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                if res.returncode == 0:
+                    return True
+        if earphone or current_policy().private:
+            return False
+        data = target.read_bytes()
+        if _tts_manager is not None:
+            if _tts_manager._play_pygame(data, "wav"):
+                return True
+            return _tts_manager._play_system(data, "wav")
+        binary, build_args = _find_player("wav")
+        if binary:
+            res = subprocess.run(
+                build_args(str(target), None),
+                timeout=3,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return res.returncode == 0
+        return False
+    except Exception as e:
+        logger.debug(f"Camera shutter sound skipped: {e}")
+        return False
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
 if __name__ == "__main__":
     signal.signal(signal.SIGINT, lambda s, f: (shutdown(), sys.exit(0)))
     print("TTS Test — type text, QUIT to exit")

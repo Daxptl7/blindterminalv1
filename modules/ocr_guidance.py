@@ -296,6 +296,17 @@ class GuidanceGate:
         return ready, speak
 
 
+def _play_shutter_sound():
+    """Play a brief camera shutter click when a photo is taken."""
+    try:
+        from modules import tts
+        fn = getattr(tts, "play_shutter_sound", None)
+        if callable(fn):
+            fn()
+    except Exception:
+        pass
+
+
 def guided_capture(camera, speak, stop_check, config, *, capture_check=None):
     """Guide, capture, and allow a bounded recapture without leaving OCR mode."""
     analyzer, gate = FrameAnalyzer(config), GuidanceGate(config)
@@ -319,6 +330,7 @@ def guided_capture(camera, speak, stop_check, config, *, capture_check=None):
             return None, "OCR scan cancelled."
         if frame is None:
             return None, "Image capture failed. Please try again."
+        _play_shutter_sound()
         speak("Picture taken. You can relax your hand while I read.")
         return frame, ""
 
@@ -395,6 +407,7 @@ def guided_capture(camera, speak, stop_check, config, *, capture_check=None):
                 attempts -= 1
                 check = FrameAnalyzer(config).assess(frame) if frame is not None else None
                 if check and check.readable:
+                    _play_shutter_sound()
                     if check.code == "clipped":
                         speak("Some text at the edge may be missing from this picture.")
                     speak("Picture taken. You can relax your hand while I read.")

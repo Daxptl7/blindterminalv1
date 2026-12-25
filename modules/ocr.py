@@ -1509,6 +1509,14 @@ def _scan_and_read(lang: str = "eng", speak_fn=None, stop_check=None, capture_ch
             return status
     else:
         frame = _camera.capture(stop_check=stop_check)
+        if frame is not None and not (stop_check and stop_check()):
+            try:
+                from modules import tts
+                fn = getattr(tts, "play_shutter_sound", None)
+                if callable(fn):
+                    fn()
+            except Exception:
+                pass
     if stop_check and stop_check():
         return "OCR scan cancelled."
     if frame is None:
