@@ -256,6 +256,22 @@ class ResultOutputTests(unittest.TestCase):
         self.assertEqual(answer, "General AI answer")
         groq.assert_called_once()
 
+    def test_device_without_earphones_plays_on_speaker_without_prompting(self):
+        main = importlib.import_module("main")
+        with mock.patch.dict(main._modules, {"privacy": output, "tts": tts}), \
+                mock.patch.object(tts, "IS_MACOS", False), \
+                mock.patch.object(tts, "SPEAKER_DEVICE", "plughw:2,0"), \
+                mock.patch.object(tts, "connected_earphone_device", return_value=None), \
+                mock.patch.object(tts, "_alsa_playback_devices", return_value=["plughw:2,0"]), \
+                mock.patch.object(tts, "speak_on_device") as routed, \
+                mock.patch.object(output, "ask_confidentiality") as ask_privacy:
+            mode = main._deliver_result("Public speaker result.")
+        self.assertEqual(mode, "NORMAL")
+        ask_privacy.assert_not_called()
+        routed.assert_called_once_with(
+            "Public speaker result.", "plughw:2,0", lang="eng", block=True, stop_check=None
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

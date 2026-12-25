@@ -175,9 +175,14 @@ def _deliver_result(text, lang="eng", *, serial=None, choose_output=None,
         _speak("Audio output selection is unavailable. The result was not spoken.")
         return None
     if choose_output is None and _has("tts"):
-        earphone_fn = getattr(_modules["tts"], "connected_earphone_device", None)
+        tts_mod = _modules.get("tts")
+        earphone_fn = getattr(tts_mod, "connected_earphone_device", None)
         if callable(earphone_fn) and earphone_fn():
             choose_output = lambda: "PRIVATE"
+        elif not getattr(tts_mod, "IS_MACOS", True):
+            avail_fn = getattr(tts_mod, "_alsa_playback_devices", None)
+            if callable(avail_fn) and avail_fn():
+                choose_output = lambda: "NORMAL"
     try:
         return _modules["privacy"].speak_document_with_privacy_check(
             text, lang, _morse_serial_singleton if serial is None else serial,
@@ -473,9 +478,14 @@ def _speak_ocr_document(text):
 
     choose_output = None
     if _has("tts"):
-        earphone_fn = getattr(_modules["tts"], "connected_earphone_device", None)
+        tts_mod = _modules.get("tts")
+        earphone_fn = getattr(tts_mod, "connected_earphone_device", None)
         if callable(earphone_fn) and earphone_fn():
             choose_output = lambda: "PRIVATE"
+        elif not getattr(tts_mod, "IS_MACOS", True):
+            avail_fn = getattr(tts_mod, "_alsa_playback_devices", None)
+            if callable(avail_fn) and avail_fn():
+                choose_output = lambda: "NORMAL"
 
     return confidential_mode.speak_document_with_privacy_check(
         text, "eng", serial, speak_fn=_speak,
