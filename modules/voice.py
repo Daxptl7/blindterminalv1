@@ -865,11 +865,23 @@ def _beep(device: Optional[str] = None, freq: float = 880.0, duration: float = 0
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
             path = tmp.name
         _write_wav(path, _to_pcm(tone), rate)
-        subprocess.run([aplay, "-q", "-D", device or SPEAKER_DEVICE, path], timeout=4,
+        subprocess.run([aplay, "-q", "-D", _preferred_output_device(device), path], timeout=4,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.unlink(path)
     except Exception as e:
         logger.debug(f"Earcon skipped: {e}")
+
+
+def _preferred_output_device(device: Optional[str] = None) -> str:
+    """Use connected earphones for all output whenever earphones are attached."""
+    try:
+        from modules import tts
+        earphone = getattr(tts, "connected_earphone_device", lambda: None)()
+        if earphone:
+            return earphone
+    except Exception:
+        pass
+    return device or SPEAKER_DEVICE
 
 
 def _announce(text: str, device: str, speak_fn: Optional[Callable] = None) -> bool:
@@ -881,6 +893,7 @@ def _announce(text: str, device: str, speak_fn: Optional[Callable] = None) -> bo
     speak_fn is the fallback, and a double beep is the last resort so the
     prompt is never silent.
     """
+    device = _preferred_output_device(device)
     espeak = shutil.which("espeak-ng") or shutil.which("espeak")
     aplay = shutil.which("aplay")
     if espeak and aplay:
@@ -1129,7 +1142,7 @@ def play(path: Optional[str] = None, device: Optional[str] = None) -> bool:
     if not aplay:
         return False
     try:
-        subprocess.run([aplay, "-q", "-D", device or SPEAKER_DEVICE, target],
+        subprocess.run([aplay, "-q", "-D", _preferred_output_device(device), target],
                        timeout=600, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL)
         return True
@@ -1154,6 +1167,14 @@ def play_with_privacy_prompt(path: Optional[str] = None,
     if not target or not os.path.exists(target):
         logger.warning("Nothing to play back.")
         return False
+
+    try:
+        from modules import tts
+        earphone = getattr(tts, "connected_earphone_device", lambda: None)()
+        if earphone:
+            return play(target, earphone)
+    except Exception:
+        pass
 
     wait_s = float(timeout if timeout is not None else PRIVACY_PROMPT_TIMEOUT_S)
     question = ("Your recording is ready. Press button 1 to listen in the earphone, "

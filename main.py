@@ -168,12 +168,16 @@ def _speak(text, block=False, lang="eng", stop_check=None, device=None):
 
 def _deliver_result(text, lang="eng", *, serial=None, choose_output=None,
                     stop_check=None, before_play=None):
-    """Ask where to hear a completed result without changing the next prompt."""
+    """Ask where to hear a completed result, or auto-route when earphones are connected."""
     if not text:
         return None
     if not _has("privacy"):
         _speak("Audio output selection is unavailable. The result was not spoken.")
         return None
+    if choose_output is None and _has("tts"):
+        earphone_fn = getattr(_modules["tts"], "connected_earphone_device", None)
+        if callable(earphone_fn) and earphone_fn():
+            choose_output = lambda: "PRIVATE"
     try:
         return _modules["privacy"].speak_document_with_privacy_check(
             text, lang, _morse_serial_singleton if serial is None else serial,
@@ -468,8 +472,15 @@ def _speak_ocr_document(text):
         _drain_button_messages()
         return response == "1"
 
+    choose_output = None
+    if _has("tts"):
+        earphone_fn = getattr(_modules["tts"], "connected_earphone_device", None)
+        if callable(earphone_fn) and earphone_fn():
+            choose_output = lambda: "PRIVATE"
+
     return confidential_mode.speak_document_with_privacy_check(
         text, "eng", serial, speak_fn=_speak,
+        choose_output=choose_output,
         stop_check=check_skip if serial is not None else None,
         before_play=prepare_playback if serial is not None else None,
         on_interrupt=confirm_skip if serial is not None else None,

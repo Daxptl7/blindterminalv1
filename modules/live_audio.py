@@ -31,7 +31,17 @@ def configured_device(settings, kind):
     """Keep index zero; inherit verified Pi routes only on Linux."""
     value = settings.get(f"live_{kind}_device")
     if value is None and sys.platform.startswith("linux"):
-        value = settings.get("mic_device" if kind == "input" else "speaker_device")
+        if kind == "input":
+            value = settings.get("mic_device")
+        else:
+            earphone = None
+            try:
+                from modules import tts
+                fn = getattr(tts, "connected_earphone_device", None)
+                earphone = fn() if callable(fn) else None
+            except Exception:
+                earphone = None
+            value = earphone or settings.get("speaker_device")
     return None if value in (None, "", "default") else value
 
 

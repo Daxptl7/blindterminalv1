@@ -303,18 +303,31 @@ def _routed_device(attr: str) -> Optional[str]:
     return None
 
 
+def _connected_earphone() -> Optional[str]:
+    tts = _tts()
+    if tts is None:
+        return None
+    fn = getattr(tts, "connected_earphone_device", None)
+    return fn() if callable(fn) else None
+
+
 def _speaker_device() -> Optional[str]:
-    return _routed_device("SPEAKER_DEVICE")
+    return _connected_earphone() or _routed_device("SPEAKER_DEVICE")
 
 
 def _earphone_device() -> Optional[str]:
-    return _routed_device("EARPHONE_DEVICE")
+    return _connected_earphone() or _routed_device("EARPHONE_DEVICE")
 
 
 def _say_on_device(text: str, device: Optional[str],
                    speak_fn: Optional[Callable] = None) -> bool:
     """Speak on a chosen card; private output never uses an unrouted fallback."""
-    private = current_policy().private or (device and device == _earphone_device())
+    connected = _connected_earphone()
+    if connected:
+        device = connected
+    private = current_policy().private or bool(connected) or (
+        device and device == _earphone_device()
+    )
     if not device:
         if private:
             return False
@@ -450,6 +463,11 @@ def deliver_answer(answer: str, speak_fn: Optional[Callable] = None,
     """
     if not answer:
         return "none"
+
+    connected = _connected_earphone()
+    if connected:
+        logger.info(f"Delivering the answer directly on connected earphone ({connected}).")
+        return "earphone" if _say_on_device(answer, connected, speak_fn) else "none"
 
     wait_s = float(privacy_timeout if privacy_timeout is not None
                    else PRIVACY_TIMEOUT_S)

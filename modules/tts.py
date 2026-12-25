@@ -151,6 +151,29 @@ def require_private_output(device=None):
         raise AudioRoutingError("A separate, verified private audio output is required.")
     return selected
 
+
+def connected_earphone_device():
+    """Return the verified earphone ALSA card when connected, else None."""
+    if IS_MACOS:
+        return None
+    candidate = EARPHONE_DEVICE or (
+        None if not _configured_earphone or _configured_earphone == "default"
+        else _configured_earphone
+    )
+    if not candidate or candidate == "default" or candidate == SPEAKER_DEVICE:
+        return None
+    if candidate in _alsa_playback_devices():
+        return candidate
+    return None
+
+
+def resolve_output_device(device: str = None):
+    """Route all speech to earphones whenever earphones are connected."""
+    earphone = connected_earphone_device()
+    if earphone:
+        return earphone
+    return _current_device if device is None else device
+
 # Kept so any caller still using the old name gets the same card.
 BONE_DEVICE = EARPHONE_DEVICE
 
@@ -925,10 +948,16 @@ class TTSManager:
         try:
             generation = getattr(self, "_generation", 0)
             self._check_cancelled(generation)
+            earphone = connected_earphone_device()
+            if earphone:
+                device_override = earphone
             strict_output = current_policy().private or (
-                bool(device_override) and device_override == EARPHONE_DEVICE)
+                bool(device_override) and device_override in (EARPHONE_DEVICE, earphone))
             if strict_output:
-                device = require_private_output(device_override)
+                device = (
+                    earphone if (earphone and device_override == earphone)
+                    else require_private_output(device_override)
+                )
                 # Earphones choose an output, not a processing policy. Explicit
                 # private API calls already carry a local-only policy; ordinary
                 # results keep their configured online/offline synthesis chain.
@@ -1067,7 +1096,7 @@ class TTSManager:
         # immediately switch between speaker and earphone for the next step.
         # Without this snapshot, the worker can play that old message on the
         # newly selected route.
-        queued_device = _current_device if device is None else device
+        queued_device = resolve_output_device(device)
         if current_policy().private:
             queued_device = require_private_output()
         item = _Utterance(str(text), lang, queued_device)
