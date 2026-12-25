@@ -1,12 +1,17 @@
 # Pico buttons and mode selection
 
-At the main menu, Button 1 once and Button 2 four times is `.----`, digit 1,
-which starts OCR. Fully release each button between presses. The host now counts
-five RAW dot/dash events and tolerates up to five seconds between them. It ignores
-interleaved decoded letters, so the firmware's 1.5-second letter timeout cannot
-split a slowly entered menu digit. A longer pause resets the partial digit.
-`morse_menu_symbol_gap_seconds` in host settings changes this menu-only limit.
-Ordinary Morse text entry retains the 1.5-second letter pause.
+At the main menu, use the three physical buttons directly instead of five-press
+Morse digits:
+
+- Button 1: Back (previous mode)
+- Button 2: Next (next mode)
+- Button 3: Select the currently spoken mode
+
+When you press Next from the main menu prompt, it announces `OCR mode`. Pressing
+Next or Back again interrupts the previous announcement and reads the next or
+previous enabled mode (wrapping around through `Shutdown`). Press Button 3 to
+enter the mode you just heard. Ordinary Morse text entry inside typing modes
+retains the 1.5-second letter pause.
 
 During OCR positioning guidance, Button 1 once interrupts the guidance and
 takes one photograph at the current camera aim. It bypasses automatic framing

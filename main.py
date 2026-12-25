@@ -633,8 +633,9 @@ def _morse_type_sentence(intro_message, timeout=90):
     Returns the typed sentence (str), or "" if nothing was typed.
     """
     if _morse_serial_singleton is not None:
-        _speak(intro_message)
-        _speak("Single-press button 3 for a space, double-press to send, long-press to backspace.")
+        _speak(intro_message, block=True)
+        _speak("Single-press button 3 for a space, double-press to send, long-press to backspace.", block=True)
+        _drain_button_messages()
 
         def _on_update(event, letter, current_text):
             if event == "letter":
@@ -1750,8 +1751,9 @@ BANNER = """
 ║          🦯 BlindAssist — Accessible Terminal 🦯          ║
 ║     CSR / Infineon 2025 — Dhruv Vaghela & Dax Patel      ║
 ╠═══════════════════════════════════════════════════════════╣
-║  Tap the DIGIT in Morse on the buttons (or type the       ║
-║  number if testing on a laptop):                          ║
+║  Pico buttons:  Button 1 → Back   Button 2 → Next         ║
+║                 Button 3 → Select                         ║
+║  (Or type 1-9, 0=quit if testing on a laptop keyboard):   ║
 ║                                                             ║
 ║  1 → OCR Scan       2 → Morse Type      3 → Voice Ask     ║
 ║  4 → Translate      5 → Gesture         6 → Object Det.   ║
@@ -1771,6 +1773,77 @@ MODE_MAP = {
     '8': mode_confidential_demo,
     '9': mode_math_solver,
 }
+
+_MENU_LABELS = {
+    '1': "OCR mode",
+    '2': "Morse type mode",
+    '3': "Voice ask mode",
+    '4': "Translate mode",
+    '5': "Gesture mode",
+    '6': "Object detection mode",
+    '7': "GPS mode",
+    '8': "Confidential mode",
+    '9': "Math solver mode",
+    '0': "Shutdown",
+}
+
+
+def _get_menu_items():
+    """Return ordered (choice, spoken_label) pairs for enabled modes plus Shutdown."""
+    enabled = _settings.get("enabled_modes", ["1", "2", "3", "4", "5", "6", "8", "9"])
+    items = [(key, _MENU_LABELS[key]) for key in MODE_MAP if key in enabled]
+    items.append(('0', _MENU_LABELS['0']))
+    return items
+
+
+def _stop_menu_speech():
+    """Interrupt active menu speech so the newly focused item speaks immediately."""
+    if _has("tts") and hasattr(_modules["tts"], "stop"):
+        try:
+            _modules["tts"].stop()
+        except Exception as e:
+            logger.debug(f"Could not stop menu speech: {e}")
+
+
+def _browse_menu_with_buttons(timeout=120):
+    """Navigate the main menu using 3 physical buttons: 1=Back, 2=Next, 3=Select."""
+    items = _get_menu_items()
+    if not items:
+        return None
+
+    _drain_button_messages()
+    prompt = "Main menu. Button 1 for back, button 2 for next, button 3 to select."
+    controller = globals().get("_live_ai_controller")
+    if controller is not None:
+        prompt += (
+            f" For Live AI, press button 3 {controller.config.trigger_count} times "
+            f"within {controller.config.trigger_window:g} seconds."
+        )
+    _speak(prompt)
+
+    current_index = None
+    while True:
+        button = _morse_serial_singleton.wait_for_raw_button(timeout=timeout)
+        if button is None:
+            return None
+
+        if button == 2:
+            current_index = 0 if current_index is None else (current_index + 1) % len(items)
+            _stop_menu_speech()
+            _speak(items[current_index][1])
+        elif button == 1:
+            current_index = (len(items) - 1) if current_index is None else (current_index - 1) % len(items)
+            _stop_menu_speech()
+            _speak(items[current_index][1])
+        elif button == 3:
+            if current_index is None:
+                _stop_menu_speech()
+                _speak("Press button 2 for next, or button 1 for back.")
+                continue
+            choice, label = items[current_index]
+            _stop_menu_speech()
+            _speak(f"Opening {label}." if choice != '0' else "Shutdown selected.")
+            return choice
 
 
 def run_mode(choice):
@@ -1795,27 +1868,13 @@ def run_mode(choice):
             _modules["voice"].clear_private_recordings()
 
 def _get_menu_choice():
-    """
-    FIX: reads a single hands-free Morse DIGIT from the Pico W when it's
-    connected (1-9 select a mode, 0 starts the shutdown-confirmation
-    flow). Digits are used instead of letters because every Morse digit
-    is exactly 5 dots/dashes long while every letter is 1-4 symbols long
-    — there is no possible confusion with letters typed inside a
-    sentence in Mode 2 or Mode 9, even if that sentence contains the
-    digit itself as content (e.g. typing "5" as part of a math problem
-    happens inside a completely separate program state from the menu).
-    Falls back to typing a number on a keyboard only when no Pico W is
+    """Browse enabled modes with 3 physical buttons (1=Back, 2=Next, 3=Select).
+
+    Falls back to typing a mode number on a keyboard when no Pico W is
     available (e.g. laptop development).
     """
     if _morse_serial_singleton is not None:
-        prompt = ("Enter a five-press Morse code. Button 1 is dot; button 2 is dash. "
-                  "Keep pauses under five seconds.")
-        controller = globals().get("_live_ai_controller")
-        if controller is not None:
-            prompt += (f" For Live AI, press button 3 {controller.config.trigger_count} times "
-                       f"within {controller.config.trigger_window:g} seconds.")
-        _speak(prompt)
-        return _morse_serial_singleton.read_menu_digit(timeout=120)
+        return _browse_menu_with_buttons(timeout=120)
     return _keyboard_input("Mode (1-9, 0=quit): ", default=None)
 
 

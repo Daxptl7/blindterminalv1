@@ -176,3 +176,64 @@ class ShutdownConfirmTests(unittest.TestCase):
             self.assertTrue(any("Confirmed. Shutting down." in text for text, _ in spoken))
         finally:
             main._shutdown_done = False
+
+
+class MenuNavigationTests(unittest.TestCase):
+    def test_next_announces_ocr_mode_and_button3_selects_it(self):
+        import main
+
+        serial_stub = mock.Mock()
+        serial_stub.get_message.return_value = None
+        serial_stub.wait_for_raw_button.side_effect = [2, 3]
+        tts_stub = mock.Mock()
+        spoken = []
+        with mock.patch.object(main, "_morse_serial_singleton", serial_stub), \
+                mock.patch.object(main, "_live_ai_controller", None), \
+                mock.patch.dict(main._modules, {"tts": tts_stub}), \
+                mock.patch.object(main, "_speak", side_effect=lambda text, **kw: spoken.append(text)), \
+                mock.patch.dict(main._settings, {"enabled_modes": ["1", "2", "3"]}):
+            choice = main._get_menu_choice()
+
+        self.assertEqual(choice, "1")
+        self.assertIn("OCR mode", spoken)
+        self.assertIn("Opening OCR mode.", spoken)
+        self.assertGreaterEqual(tts_stub.stop.call_count, 2)
+
+    def test_next_and_back_cycle_enabled_modes_and_wrap_around(self):
+        import main
+
+        serial_stub = mock.Mock()
+        serial_stub.get_message.return_value = None
+        # Next -> OCR mode (0), Next -> Voice ask mode (1), Next -> Shutdown (2),
+        # Back -> Voice ask mode (1), Back -> OCR mode (0), Back -> Shutdown (2),
+        # Next -> OCR mode (0), Select -> '1'
+        serial_stub.wait_for_raw_button.side_effect = [2, 2, 2, 1, 1, 1, 2, 3]
+        spoken = []
+        with mock.patch.object(main, "_morse_serial_singleton", serial_stub), \
+                mock.patch.object(main, "_live_ai_controller", None), \
+                mock.patch.object(main, "_speak", side_effect=lambda text, **kw: spoken.append(text)), \
+                mock.patch.dict(main._settings, {"enabled_modes": ["1", "3"]}):
+            choice = main._get_menu_choice()
+
+        self.assertEqual(choice, "1")
+        mode_announcements = [s for s in spoken if s in ("OCR mode", "Voice ask mode", "Shutdown")]
+        self.assertEqual(
+            mode_announcements,
+            ["OCR mode", "Voice ask mode", "Shutdown", "Voice ask mode", "OCR mode", "Shutdown", "OCR mode"],
+        )
+
+    def test_select_before_browsing_prompts_user_and_timeout_returns_none(self):
+        import main
+
+        serial_stub = mock.Mock()
+        serial_stub.get_message.return_value = None
+        serial_stub.wait_for_raw_button.side_effect = [3, None]
+        spoken = []
+        with mock.patch.object(main, "_morse_serial_singleton", serial_stub), \
+                mock.patch.object(main, "_live_ai_controller", None), \
+                mock.patch.object(main, "_speak", side_effect=lambda text, **kw: spoken.append(text)):
+            choice = main._get_menu_choice()
+
+        self.assertIsNone(choice)
+        self.assertTrue(any("Press button 2 for next" in s for s in spoken))
+
