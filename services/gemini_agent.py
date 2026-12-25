@@ -15,7 +15,7 @@ class GeminiAgent:
     Interfaces with Google Gemini API to provide contextual reasoning for RAG.
     Defaults to the latest configured Gemini Flash model.
     """
-    def __init__(self, api_key: Optional[str] = None, model_name: str = 'gemini-2.5-flash'):
+    def __init__(self, api_key: Optional[str] = None, model_name: str = 'gemini-3.5-flash-lite'):
         # Fallback to env var if key not explicitly passed
         key = api_key or os.getenv("GEMINI_API_KEY")
         if not key or key.startswith("YOUR_"):

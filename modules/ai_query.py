@@ -78,7 +78,7 @@ def get_rag_pipeline():
             gemini_agent = GeminiAgent(
                 api_key=_settings.get("gemini_api_key") or os.getenv("GEMINI_API_KEY"),
                 # was "gemini-3.5-flash", which does not exist
-                model_name=_settings.get("gemini_model_name", "gemini-2.5-flash"),
+                model_name=_settings.get("gemini_model_name", "gemini-3.5-flash-lite"),
             )
             _rag_pipeline_instance = RAGPipeline(emb, store, retriever, gemini_agent)
             logger.info("RAG pipeline initialised.")
@@ -124,7 +124,7 @@ def _system_prompt(simplify: bool, detailed: bool) -> str:
 _groq_client = None
 _openai_client = None
 _gemini_client = None
-_gemini_model_name = "gemini-2.5-flash"    # was "gemini-3.5-flash" — no such model
+_gemini_model_name = "gemini-3.5-flash-lite"
 _offline_model = None
 _offline_inference_lock = threading.Lock()
 _offline_loading = threading.Event()
@@ -549,7 +549,7 @@ def _init_gemini() -> bool:
         from google import genai
 
         _gemini_client = genai.Client(api_key=key, http_options={"timeout": int(GEMINI_TIMEOUT_S * 1000)})
-        _gemini_model_name = _settings.get("gemini_model_name", "gemini-2.5-flash")
+        _gemini_model_name = _settings.get("gemini_model_name", "gemini-3.5-flash-lite")
         return True
     except Exception as e:
         logger.debug(f"Gemini init failed: {e}")
@@ -676,8 +676,18 @@ def _ask_gemini(prompt: str, simplify: bool = False,
             # Older google-genai has no HttpOptions; the call still works.
             config = types.GenerateContentConfig(**options)
 
-        resp = _gemini_client.models.generate_content(
-            model=_gemini_model_name, contents=full, config=config)
+        global _gemini_model_name
+        try:
+            resp = _gemini_client.models.generate_content(
+                model=_gemini_model_name, contents=full, config=config)
+        except Exception as e:
+            if "404" in str(e) and _gemini_model_name != "gemini-3.5-flash-lite":
+                logger.warning("Gemini model %s unavailable; retrying with gemini-3.5-flash-lite.", _gemini_model_name)
+                _gemini_model_name = "gemini-3.5-flash-lite"
+                resp = _gemini_client.models.generate_content(
+                    model=_gemini_model_name, contents=full, config=config)
+            else:
+                raise
         return resp.text.strip() if resp and resp.text else None
     except Exception as e:
         logger.warning(f"Gemini error: {e}")

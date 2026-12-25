@@ -38,7 +38,7 @@
   "groq_api_key": "",
   "anthropic_api_key": "",
   "logfire_token": "",
-  "gemini_model_name": "gemini-2.5-flash",
+  "gemini_model_name": "gemini-3.5-flash-lite",
   "embedding_provider": "local",
   "vector_store_type": "faiss",
   "use_cohere_rerank": false,
