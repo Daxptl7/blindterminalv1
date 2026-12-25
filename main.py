@@ -1067,12 +1067,13 @@ def mode_translate():
     with TranslationButtons(_morse_serial_singleton) as buttons:
         try:
             while True:
-                print("\n[Mode 4 — Translate]  1=Voice  2=Morse  3=Live (wait 5 seconds)  333=Main menu")
+                print("\n[Mode 4 — Translate]  1=Single translation  2=Live translation  333=Main menu")
                 choice = _translation_choice(buttons,
-                    "Translation mode. Press button 1 for audio, or button 2 for Morse. "
-                    "Press button 3 once and wait five seconds for live conversation. "
-                    "Press button 3 three times within five seconds to return to the main menu.")
-                input_method = {"1": "voice", "2": "morse", "3": "live"}.get(choice)
+                    "Translation mode. Press button 1 for single translation, "
+                    "or button 2 for live translation. "
+                    "Press button 3 three times within five seconds to return to the main menu.",
+                    valid=("1", "2"))
+                input_method = {"1": "voice", "2": "live"}.get(choice)
                 if input_method is None:
                     # A terminal EOF cannot be retried usefully.
                     return
@@ -1080,8 +1081,8 @@ def mode_translate():
                     _translate_once(input_method, buttons)
                     buttons.check_exit()
                     repeat = _translation_choice(buttons,
-                        "Would you like another translation using the same input method? "
-                        "Press button 1 for yes, or button 2 to choose audio, Morse, or live. "
+                        "Would you like another translation? "
+                        "Press button 1 for yes, or button 2 to choose single or live translation. "
                         "Press button 3 three times to return to the main menu.",
                         valid=("1", "2"))
                     if repeat != "1":

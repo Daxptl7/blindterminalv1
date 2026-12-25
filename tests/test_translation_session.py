@@ -136,13 +136,13 @@ class TranslationSessionTests(unittest.TestCase):
         self.assertEqual(sum(p.startswith("Translation mode.") for p in prompts), 2)
         self.assertEqual(sum(p.startswith("Your result is ready.") for p in prompts), 2)
 
-    def test_no_allows_switching_from_audio_to_morse(self):
-        self.run_choices(["1", "1", "2", "2", "2", "2", ".-", "1", "3", "2", "2", "333"])
+    def test_no_allows_switching_from_single_to_live(self):
+        self.run_choices(["1", "1", "2", "2", "2", "2", "1", "2", "333"])
         self.listen.assert_called_once()
-        self.assertEqual(self.translator.translate_ex.call_args_list, [
-            mock.call("hello", from_lang="en", to_lang="hi", privacy=False),
-            mock.call("A", from_lang="en", to_lang="gu", privacy=False),
-        ])
+        self.translator.translate_ex.assert_called_once_with(
+            "hello", from_lang="en", to_lang="hi", privacy=False
+        )
+        self.live.LiveTranslator.assert_called_once_with(lang_pair="en-gu")
 
     def test_physical_triple_during_input_prompt_never_launches_live(self):
         messages = queue.Queue()
@@ -169,7 +169,7 @@ class TranslationSessionTests(unittest.TestCase):
         self.live.LiveTranslator.return_value.run_live.side_effect = (
             lambda **kwargs: buttons.exited.set())
         with mock.patch("modules.translation_controls.TranslationButtons", return_value=buttons):
-            self.run_choices(["3", "1"])
+            self.run_choices(["2", "1"])
         self.live.LiveTranslator.assert_called_once_with(lang_pair="en-gu")
         self.assertFalse(any("Would you like another translation" in c.args[0]
                              for c in self.speak.call_args_list))

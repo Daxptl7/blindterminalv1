@@ -81,31 +81,26 @@ while a choice made during the prompt is preserved.
 
 ## Translation input selection
 
-After entering Mode 4, press Button 1 once for a spoken phrase or Button 2 once
-for Morse input. Press Button 3 once and wait five seconds for live conversation.
-These are button choices, not five-press Morse digits.
+After entering Translate mode, press Button 1 once for single translation
+(spoken phrase) or Button 2 once for live conversation translation.
 
 After each translation attempt, Button 1 starts another translation with the
-same input method. Button 2 returns to the audio/Morse/live input menu without
-leaving Translate. A live session that ends normally also offers this choice.
-For phrase translations, the earphone/speaker question comes after processing
-and before this repeat question. Output selection is independent of the input
-method and does not change the next menu's speaker output.
+same mode. Button 2 returns to the single/live choice without leaving Translate.
+A live session that ends normally also offers this choice.
+For single translations, if earphones are not connected, the earphone/speaker
+question comes after processing and before this repeat question; when earphones
+are connected, audio routes straight to the earphones. Live translation remains
+continuous on its configured live output.
 
 Three consecutive Button 3 presses within five seconds leave Translate and
 return to the application's main menu. This works during menus, voice capture,
-Morse entry, processing, speech playback, and live conversation. Fully release
+processing, speech playback, and live conversation. Fully release
 the button between clicks. Another physical button interrupts the sequence.
 The firmware's decoded CONFIRM event does not count as an additional press.
 
-Because Button 3 also selects options, its normal actions wait until five
-seconds after the first click. This prevents a triple click from starting Live,
-submitting Morse text, or selecting Gujarati before it can exit:
-
-- Voice capture: press Button 3 once, then wait five seconds to finish recording.
-  A triple click cancels capture and leaves Translate without transcribing it.
-- Morse: a single Button 3 click inserts a space; double-click and wait five
-  seconds to submit the text. A triple click leaves Translate instead.
+- Voice capture (single translation): press Button 3 once, then wait five
+  seconds to finish recording. A triple click cancels capture and leaves
+  Translate without transcribing it.
 - Source/target menus: Button 1 selects English, Button 2 Hindi, and a single
   Button 3 click followed by the five-second wait selects Gujarati.
 - Live: choose a language pair as described in
@@ -114,8 +109,6 @@ submitting Morse text, or selecting Gujarati before it can exit:
 
 Without Pico buttons, type each menu number and press Enter; type `333` at any
 translation menu to return to the main menu. Voice recording finishes with Enter.
-Other modes retain their existing controls. The host handles this change; the
-existing firmware that emits a RAW event for every press does not need updating.
 
 ## Apply and verify
 

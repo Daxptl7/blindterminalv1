@@ -739,7 +739,7 @@ class RepairedDefectTests(unittest.TestCase):
             "live_translator": live_module,
         }), \
              mock.patch.object(main, "_translation_choice",
-                               side_effect=["3", "1", "2", None]), \
+                               side_effect=["2", "1", "2", None]), \
              mock.patch.object(main, "_button3_stop_signal") as stop, \
              mock.patch.object(main, "_translation_prepare"), \
              mock.patch.object(main, "_speak"):
