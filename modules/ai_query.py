@@ -757,7 +757,7 @@ def ask_ai(prompt: str, context: str = "", simplify: bool = False,
                 if context:
                     logger.info(f"RAG context: {len(context)} chars")
                 elif pipeline.vector_store.metadata:
-                    return "I could not find supporting information in the textbook."
+                    logger.info("No matching RAG context found; falling back to general AI.")
             except Exception as e:
                 logger.warning(f"RAG retrieval failed: {e}")
 

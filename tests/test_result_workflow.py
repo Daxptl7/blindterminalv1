@@ -245,6 +245,17 @@ class ResultOutputTests(unittest.TestCase):
                 "plughw:2,0",
             )
 
+    def test_unmatched_rag_falls_back_to_general_ai(self):
+        fake_pipeline = mock.Mock()
+        fake_pipeline.retriever.get_relevant_context.return_value = ""
+        fake_pipeline.vector_store.metadata = ["Some indexed OCR page"]
+        with processing_session(PUBLIC), \
+                mock.patch.object(ai_query, "get_rag_pipeline", return_value=fake_pipeline), \
+                mock.patch.object(ai_query, "_ask_groq", return_value="General AI answer") as groq:
+            answer = ai_query.ask_ai("What is the weather today?")
+        self.assertEqual(answer, "General AI answer")
+        groq.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
