@@ -1832,12 +1832,13 @@ _MENU_LABELS = {
 }
 
 _DEFAULT_ENABLED_MODES = ["1", "3", "4", "5", "6", "7"]
+_CAROUSEL_MODES = ("1", "3", "4", "5", "6", "7")
 
 
 def _get_menu_items():
-    """Return ordered (choice, spoken_label) pairs for enabled modes plus Shutdown."""
+    """Return ordered (choice, spoken_label) pairs for active menu modes plus Shutdown."""
     enabled = _settings.get("enabled_modes", _DEFAULT_ENABLED_MODES)
-    items = [(key, _MENU_LABELS[key]) for key in MODE_MAP if key in enabled]
+    items = [(key, _MENU_LABELS[key]) for key in _CAROUSEL_MODES if key in enabled]
     items.append(('0', _MENU_LABELS['0']))
     return items
 
