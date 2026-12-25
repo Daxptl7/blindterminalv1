@@ -204,8 +204,8 @@ class MenuNavigationTests(unittest.TestCase):
 
         serial_stub = mock.Mock()
         serial_stub.get_message.return_value = None
-        # Next -> OCR mode (0), Next -> Voice ask mode (1), Next -> Shutdown (2),
-        # Back -> Voice ask mode (1), Back -> OCR mode (0), Back -> Shutdown (2),
+        # Next -> OCR mode (0), Next -> Ask assistant (1), Next -> Shutdown (2),
+        # Back -> Ask assistant (1), Back -> OCR mode (0), Back -> Shutdown (2),
         # Next -> OCR mode (0), Select -> '1'
         serial_stub.wait_for_raw_button.side_effect = [2, 2, 2, 1, 1, 1, 2, 3]
         spoken = []
@@ -216,10 +216,10 @@ class MenuNavigationTests(unittest.TestCase):
             choice = main._get_menu_choice()
 
         self.assertEqual(choice, "1")
-        mode_announcements = [s for s in spoken if s in ("OCR mode", "Voice ask mode", "Shutdown")]
+        mode_announcements = [s for s in spoken if s in ("OCR mode", "Ask assistant", "Shutdown")]
         self.assertEqual(
             mode_announcements,
-            ["OCR mode", "Voice ask mode", "Shutdown", "Voice ask mode", "OCR mode", "Shutdown", "OCR mode"],
+            ["OCR mode", "Ask assistant", "Shutdown", "Ask assistant", "OCR mode", "Shutdown", "OCR mode"],
         )
 
     def test_select_before_browsing_prompts_user_and_timeout_returns_none(self):
@@ -237,3 +237,40 @@ class MenuNavigationTests(unittest.TestCase):
         self.assertIsNone(choice)
         self.assertTrue(any("Press button 2 for next" in s for s in spoken))
 
+
+class AskAssistantTests(unittest.TestCase):
+    def test_voice_choice_auto_solves_math_before_ai(self):
+        import main
+        from types import SimpleNamespace
+
+        math_mod = mock.Mock()
+        math_mod.solve.return_value = SimpleNamespace(
+            ok=True, spoken="42", kind="arithmetic", exact=True, error_code=None
+        )
+        ai_query = mock.Mock()
+        with mock.patch.dict(main._modules, {"voice": mock.Mock(), "ai_query": ai_query, "mathsolver": math_mod}), \
+                mock.patch.object(main, "_select_with_buttons", side_effect=["1", "2"]), \
+                mock.patch.object(main, "_listen_until_stopped", return_value="what is 25 plus 17"), \
+                mock.patch.object(main, "_speak_voice_answer", return_value=False) as speak_answer, \
+                mock.patch.object(main, "_speak"):
+            main.mode_ask_assistant()
+
+        math_mod.solve.assert_called_once_with("what is 25 plus 17")
+        ai_query.ask_ai.assert_not_called()
+        speak_answer.assert_called_once_with("42")
+
+    def test_morse_choice_routes_to_morse_input(self):
+        import main
+
+        math_mod = mock.Mock()
+        math_mod.solve.return_value = mock.Mock(ok=False, error_code="UNSUPPORTED")
+        with mock.patch.dict(main._modules, {"ai_query": mock.Mock(), "mathsolver": math_mod}), \
+                mock.patch.object(main, "_select_with_buttons", return_value="2"), \
+                mock.patch.object(main, "_morse_type_sentence", return_value="HELLO"), \
+                mock.patch.object(main, "_ask_ai_cancellable", return_value="Hi there") as ask_ai, \
+                mock.patch.object(main, "_deliver_result") as deliver, \
+                mock.patch.object(main, "_speak"):
+            main.mode_ask_assistant()
+
+        ask_ai.assert_called_once()
+        deliver.assert_called_once_with("Hi there")

@@ -730,7 +730,7 @@ def _speak_voice_answer(answer):
 
 
 def mode_voice_ask():
-    """Mode 3: spoken questions and button-selected conversational follow-ups."""
+    """Mode 3 (Voice): spoken questions with auto-math and conversational follow-ups."""
     logger.info("Mode 3: Voice Ask")
 
     if not _has("voice"):
@@ -753,17 +753,33 @@ def mode_voice_ask():
 
         _speak(f"You asked: {question}")
         logger.info("Voice question captured (%s characters).", len(question))
-        _speak("Thinking...")
-        options = {"detailed": True}
-        if conversation:
-            options["context"] = (
-                "Previous conversation from this Voice Ask session. Use it to "
-                "understand follow-up references and answer the current question.\n\n"
-                + conversation
-            )
-        answer = _ask_ai_cancellable(question, **options)
-        if not answer:
-            return
+
+        math_mod = globals().get("_modules", {}).get("mathsolver")
+        math_handled = False
+        answer = None
+        if _has("mathsolver") and math_mod is not None:
+            math_result = math_mod.solve(question)
+            if math_result.ok:
+                logger.info(f"Ask assistant solved math locally: kind={math_result.kind}, exact={math_result.exact}")
+                answer = math_result.spoken
+                math_handled = True
+            elif math_result.error_code != "UNSUPPORTED":
+                logger.warning(f"Local math rejected input: {math_result.error_code}")
+                answer = math_result.spoken
+                math_handled = True
+
+        if not math_handled:
+            _speak("Thinking...")
+            options = {"detailed": True}
+            if conversation:
+                options["context"] = (
+                    "Previous conversation from this Voice Ask session. Use it to "
+                    "understand follow-up references and answer the current question.\n\n"
+                    + conversation
+                )
+            answer = _ask_ai_cancellable(question, **options)
+            if not answer:
+                return
 
         interrupted = _speak_voice_answer(answer)
         answer_label = "Assistant (playback interrupted)" if interrupted else "Assistant"
@@ -782,6 +798,49 @@ def mode_voice_ask():
         if choice != "1":
             _speak("Returning to the main menu.")
             return
+
+
+def _ask_with_morse():
+    """Handle Morse-typed questions in Ask Assistant with auto-math and AI Q&A."""
+    question = _morse_type_sentence("Type your question on the buttons.")
+    if not question:
+        _speak("No question received.")
+        return
+
+    math_mod = _modules.get("mathsolver")
+    if _has("mathsolver") and math_mod is not None:
+        math_result = math_mod.solve(question)
+        if math_result.ok:
+            logger.info(f"Ask assistant (Morse) solved math locally: kind={math_result.kind}, exact={math_result.exact}")
+            _deliver_result(math_result.spoken)
+            return
+        if math_result.error_code != "UNSUPPORTED":
+            logger.warning(f"Local math rejected Morse input: {math_result.error_code}")
+            _speak(math_result.spoken)
+            return
+
+    _speak("Thinking...")
+    if _has("ai_query"):
+        answer = _ask_ai_cancellable(
+            question, speak_fn=_speak, flush_fn=_flush_speech
+        )
+        _deliver_result(answer)
+    else:
+        _speak("AI module is not available.")
+
+
+def mode_ask_assistant():
+    """Mode 3: Ask Assistant — choose Voice (Q&A + auto math) or Morse."""
+    logger.info("Mode 3: Ask Assistant")
+    method = _select_with_buttons(
+        ("1", "2"),
+        "Ask assistant. Press button 1 for voice, or button 2 for Morse.",
+    )
+    if method == "1":
+        return mode_voice_ask()
+    if method == "2":
+        return _ask_with_morse()
+    _speak("No input method selected. Returning to the main menu.")
 
 def _decode_morse_input(morse_text: str) -> str:
     """Decode a Morse code string (e.g. '.... . .-.. .-.. --- / .-- --- .-. .-.. -..') to English."""
@@ -1753,11 +1812,10 @@ BANNER = """
 ╠═══════════════════════════════════════════════════════════╣
 ║  Pico buttons:  Button 1 → Back   Button 2 → Next         ║
 ║                 Button 3 → Select                         ║
-║  (Or type 1-9, 0=quit if testing on a laptop keyboard):   ║
+║  (Or type mode number, 0=quit if testing on a laptop):    ║
 ║                                                             ║
-║  1 → OCR Scan       2 → Morse Type      3 → Voice Ask     ║
-║  4 → Translate      5 → Gesture         6 → Object Det.   ║
-║  7 → GPS            8 → Confidential    9 → Math Solver   ║
+║  1 → OCR Scan       3 → Ask Assistant   4 → Translate     ║
+║  5 → Gesture        6 → Object Det.     7 → GPS           ║
 ║  0 → Shutdown (asks you to double-press Button 3 first)   ║
 ╚═══════════════════════════════════════════════════════════╝
 """
@@ -1765,7 +1823,7 @@ BANNER = """
 MODE_MAP = {
     '1': mode_ocr_scan,
     '2': mode_morse_type,
-    '3': mode_voice_ask,
+    '3': mode_ask_assistant,
     '4': mode_translate,
     '5': mode_gesture,
     '6': mode_object_detection,
@@ -1777,7 +1835,7 @@ MODE_MAP = {
 _MENU_LABELS = {
     '1': "OCR mode",
     '2': "Morse type mode",
-    '3': "Voice ask mode",
+    '3': "Ask assistant",
     '4': "Translate mode",
     '5': "Gesture mode",
     '6': "Object detection mode",
@@ -1787,10 +1845,12 @@ _MENU_LABELS = {
     '0': "Shutdown",
 }
 
+_DEFAULT_ENABLED_MODES = ["1", "3", "4", "5", "6", "7"]
+
 
 def _get_menu_items():
     """Return ordered (choice, spoken_label) pairs for enabled modes plus Shutdown."""
-    enabled = _settings.get("enabled_modes", ["1", "2", "3", "4", "5", "6", "8", "9"])
+    enabled = _settings.get("enabled_modes", _DEFAULT_ENABLED_MODES)
     items = [(key, _MENU_LABELS[key]) for key in MODE_MAP if key in enabled]
     items.append(('0', _MENU_LABELS['0']))
     return items
@@ -1851,7 +1911,7 @@ def run_mode(choice):
     from modules.privacy_policy import session_active
     if choice not in MODE_MAP:
         return
-    enabled = _settings.get("enabled_modes", ["1", "2", "3", "4", "5", "6", "8", "9"])
+    enabled = _settings.get("enabled_modes", _DEFAULT_ENABLED_MODES)
     if choice not in enabled:
         _speak("This feature is not enabled in this device profile.", block=True)
         return

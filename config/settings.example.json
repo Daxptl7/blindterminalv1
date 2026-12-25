@@ -194,13 +194,11 @@
   "data_directory": "runtime",
   "enabled_modes": [
     "1",
-    "2",
     "3",
     "4",
     "5",
     "6",
-    "8",
-    "9"
+    "7"
   ],
   "navigation_enabled": false,
   "gps_max_fix_age_seconds": 10,
