@@ -606,10 +606,26 @@ def mode_ocr_scan():
 
         # The selector drains before speaking, preserves presses during the
         # prompt, and starts the full response window after speech completes.
-        response = _select_with_buttons(
-            ("1", "2"),
-            "Would you like an explanation? Button 1 yes, button 2 no.",
-        )
+        while True:
+            response = _select_with_buttons(
+                ("1", "2", "3"),
+                "Would you like an explanation? Button 1 yes, 2 no, 3 repeat.",
+            )
+            if response == "3":
+                try:
+                    document_mode = _speak_ocr_document(text)
+                    if document_mode not in ("PRIVATE", "NORMAL"):
+                        return
+                except Exception as e:
+                    logger.error(f"OCR result playback failed: {e}")
+                    _speak(
+                        "I read the page, but the selected audio output is unavailable. "
+                        "The document was not spoken. Please check the audio devices "
+                        "and try again."
+                    )
+                    return
+                continue
+            break
         if response == "1":
             _speak("Analyzing...")
             if _has("ai_query"):
@@ -806,22 +822,25 @@ def mode_voice_ask():
             if not answer:
                 return
 
-        interrupted = _speak_voice_answer(answer)
+        while True:
+            interrupted = _speak_voice_answer(answer)
+            if interrupted:
+                break
+            choice = _select_with_buttons(
+                ("1", "2", "3"),
+                "Button 1 follow-up, 2 menu, 3 repeat.",
+            )
+            if choice == "3":
+                continue
+            if choice != "1":
+                _speak("Returning to the main menu.")
+                return
+            break
+
         answer_label = "Assistant (playback interrupted)" if interrupted else "Assistant"
         conversation = (
             conversation + f"\nUser: {question[:1500]}\n{answer_label}: {answer[:3500]}\n"
         )[-5500:]
-        if interrupted:
-            # Button 1 already chose yes. Keep context and go straight to the
-            # next microphone prompt instead of asking the same choice again.
-            continue
-        choice = _select_with_buttons(
-            ("1", "2"),
-            "Follow-up? Button 1 yes, button 2 menu.",
-        )
-        if choice != "1":
-            _speak("Returning to the main menu.")
-            return
 
 
 def _ask_with_morse():

@@ -274,3 +274,21 @@ class AskAssistantTests(unittest.TestCase):
 
         ask_ai.assert_called_once()
         deliver.assert_called_once_with("Hi there")
+
+    def test_voice_repeat_option_replays_answer_before_menu(self):
+        import main
+        from types import SimpleNamespace
+
+        math_mod = mock.Mock()
+        math_mod.solve.return_value = SimpleNamespace(
+            ok=True, spoken="42", kind="arithmetic", exact=True, error_code=None
+        )
+        with mock.patch.dict(main._modules, {"voice": mock.Mock(), "ai_query": mock.Mock(), "mathsolver": math_mod}), \
+                mock.patch.object(main, "_select_with_buttons", side_effect=["1", "3", "2"]), \
+                mock.patch.object(main, "_listen_until_stopped", return_value="what is 25 plus 17"), \
+                mock.patch.object(main, "_speak_voice_answer", return_value=False) as speak_answer, \
+                mock.patch.object(main, "_speak"):
+            main.mode_ask_assistant()
+
+        self.assertEqual(speak_answer.call_count, 2)
+        self.assertEqual(speak_answer.call_args_list, [mock.call("42"), mock.call("42")])
