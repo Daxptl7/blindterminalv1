@@ -378,10 +378,9 @@ def _listen_until_stopped(lang: str = "en-IN", prompt: str | None = None):
     if prompt:
         _speak(prompt)
     if _morse_serial_singleton is not None:
-        _speak(f"Take as long as you need. Press button 3 "
-               f"{_STOP_PRESSES} times when you are finished.", block=True)
+        _speak(f"Press button 3 {_STOP_PRESSES} times when done.", block=True)
     elif _STDIN_IS_TTY:
-        _speak("Take as long as you need. Press Enter when you are finished.", block=True)
+        _speak("Press Enter when done.", block=True)
 
     # Let the speaker finish before the microphone opens — otherwise the device
     # records its own prompt and tries to answer it.
@@ -458,15 +457,13 @@ def _speak_ocr_document(text):
 
     def prepare_playback():
         _drain_button_messages()
-        _speak("Press button 3 once while reading to ask to skip to the explanation question.",
-               block=True)
+        _speak("Press button 3 to skip.", block=True)
 
     def confirm_skip():
         nonlocal skip_requested
         response = _select_with_buttons(
             ("1", "2"),
-            "Skip the remaining reading and go to the explanation question? "
-            "Press button 1 to skip, or button 2 to continue reading.",
+            "Skip the remaining reading? Button 1 yes, button 2 continue.",
         )
         skip_requested = False
         _drain_button_messages()
@@ -508,7 +505,7 @@ def mode_ocr_scan():
         stop_check, stop_watcher = _button3_stop_signal(capture_event=capture_requested)
         try:
             if stop_check is not None:
-                _speak(f"Press button 3 {_STOP_PRESSES} times to cancel scanning.", block=True)
+                _speak(f"Press button 3 {_STOP_PRESSES} times to cancel.", block=True)
             def guidance_speak(message, stop_check=None):
                 # Wait for each short prompt; the preview reader keeps only
                 # the newest image while speech plays. A capture request can
@@ -583,7 +580,7 @@ def mode_ocr_scan():
         # prompt, and starts the full response window after speech completes.
         response = _select_with_buttons(
             ("1", "2"),
-            "Would you like an explanation? Press button 1 for yes, or button 2 for no.",
+            "Would you like an explanation? Button 1 yes, button 2 no.",
         )
         if response == "1":
             _speak("Analyzing...")
@@ -634,7 +631,7 @@ def _morse_type_sentence(intro_message, timeout=90):
     """
     if _morse_serial_singleton is not None:
         _speak(intro_message, block=True)
-        _speak("Single-press button 3 for a space, double-press to send, long-press to backspace.", block=True)
+        _speak("Button 3: 1 press space, 2 send, hold delete.", block=True)
         _drain_button_messages()
 
         def _on_update(event, letter, current_text):
@@ -792,8 +789,7 @@ def mode_voice_ask():
             continue
         choice = _select_with_buttons(
             ("1", "2"),
-            "Would you like to ask a follow-up question? "
-            "Press button 1 for yes, or button 2 to return to the main menu.",
+            "Follow-up? Button 1 yes, button 2 menu.",
         )
         if choice != "1":
             _speak("Returning to the main menu.")
@@ -834,7 +830,7 @@ def mode_ask_assistant():
     logger.info("Mode 3: Ask Assistant")
     method = _select_with_buttons(
         ("1", "2"),
-        "Ask assistant. Press button 1 for voice, or button 2 for Morse.",
+        "Ask assistant. Button 1 voice, button 2 Morse.",
     )
     if method == "1":
         return mode_voice_ask()
@@ -1013,7 +1009,7 @@ def _translation_choice(buttons, prompt, valid=("1", "2", "3")):
         choice = buttons.wait_for_raw_button(timeout=_BUTTON_CHOICE_TIMEOUT_S)
         if choice is None:
             # Stay in Translate while waiting; only the exit gesture leaves it.
-            _translation_speak(buttons, "Please choose an option, or press button 3 three times to leave translation.", block=True)
+            _translation_speak(buttons, "Choose an option, or press button 3 three times to exit.", block=True)
         elif str(choice) in valid:
             return str(choice)
 
@@ -1037,10 +1033,10 @@ def _translation_listen(buttons, lang, prompt=None):
     _translation_speak(buttons, prompt or "Speak your text now.", block=True)
     if buttons.serial is not None:
         _translation_speak(buttons,
-            "Press button 3 once, then wait five seconds to finish recording. "
-            "Press button 3 three times to leave translation.", block=True)
+            "Press button 3 once, then wait 5 seconds when done. "
+            "Triple-press button 3 to exit.", block=True)
     else:
-        _translation_speak(buttons, "Press Enter when you are finished.", block=True)
+        _translation_speak(buttons, "Press Enter when done.", block=True)
     # Button 3's single action is delayed, so it cannot submit a recording
     # before the user has finished the three-click exit gesture.
     try:
@@ -1069,9 +1065,8 @@ def mode_translate():
             while True:
                 print("\n[Mode 4 — Translate]  1=Single translation  2=Live translation  333=Main menu")
                 choice = _translation_choice(buttons,
-                    "Translation mode. Press button 1 for single translation, "
-                    "or button 2 for live translation. "
-                    "Press button 3 three times within five seconds to return to the main menu.",
+                    "Translation mode. Button 1 single, button 2 live. "
+                    "Triple-press button 3 to exit.",
                     valid=("1", "2"))
                 input_method = {"1": "voice", "2": "live"}.get(choice)
                 if input_method is None:
@@ -1082,8 +1077,7 @@ def mode_translate():
                     buttons.check_exit()
                     repeat = _translation_choice(buttons,
                         "Would you like another translation? "
-                        "Press button 1 for yes, or button 2 to choose single or live translation. "
-                        "Press button 3 three times to return to the main menu.",
+                        "Button 1 yes, button 2 switch mode.",
                         valid=("1", "2"))
                     if repeat != "1":
                         break
@@ -1115,8 +1109,8 @@ def _translate_once(input_method, buttons):
         print("  Button 2 → English <-> Hindi")
         print("  Button 3 → Hindi <-> Gujarati")
         pair_choice = choose(
-            "Live conversation mode. Press button 1 for English and Gujarati, "
-            "button 2 for English and Hindi, or button 3 for Hindi and Gujarati."
+            "Live pair. Button 1 English Gujarati, "
+            "2 English Hindi, 3 Hindi Gujarati."
         )
         if pair_choice not in ("1", "2", "3"):
             speak("No language pair selected. Live translation cancelled.")
@@ -1129,8 +1123,7 @@ def _translate_once(input_method, buttons):
         }[pair_choice]
 
         speak(
-            f"Connecting live conversation interpreter for {pair_name}. Please wait. "
-            "Press button 3 three times to leave translation, or press Enter to end this conversation.",
+            f"Connecting {pair_name}. Triple-press button 3 or press Enter to stop.",
             block=True
         )
 
@@ -1167,8 +1160,7 @@ def _translate_once(input_method, buttons):
     def _choose_translation_direction() -> tuple[str, str] | None:
         print("\n  Source language: 1=English, 2=Hindi, 3=Gujarati")
         source_choice = choose(
-            "Choose the source language. Press button 1 for English, "
-            "button 2 for Hindi, or button 3 for Gujarati."
+            "Choose the source language. Button 1 English, 2 Hindi, 3 Gujarati."
         )
         if source_choice not in languages:
             return None
@@ -1177,8 +1169,7 @@ def _translate_once(input_method, buttons):
         speak(f"Source language: {source_name}.", block=True)
         print("  Target language: 1=English, 2=Hindi, 3=Gujarati")
         target_choice = choose(
-            "Choose the target language. Press button 1 for English, "
-            "button 2 for Hindi, or button 3 for Gujarati."
+            "Target language. Button 1 English, 2 Hindi, 3 Gujarati."
         )
         if target_choice not in languages:
             return None
@@ -1320,9 +1311,8 @@ def _translate_once(input_method, buttons):
 
     def choose_output():
         choice = _translation_choice(buttons,
-            "Your result is ready. Press button 1 to hear it in the earphones, "
-            "or button 2 to hear it on the speaker. "
-            "Press button 3 three times to leave translation.", valid=("1", "2"))
+            "Your result is ready. Button 1 earphones, button 2 speaker.",
+            valid=("1", "2"))
         return {"1": "PRIVATE", "2": "NORMAL"}.get(choice)
 
     try:
@@ -1380,19 +1370,14 @@ def mode_gesture():
         _speak("Gesture mode needs the Pico buttons or an attached keyboard.")
         return
     if buttons:
-        _speak("Gesture mode. Open palm for O C R, two fingers for voice, "
-               "one finger for object detection, three fingers for G P S, "
-               "or a closed fist to leave. "
-               "Hold the shape, then press button 1 to use it. "
-               "Press button 2 to hear what I can see. "
-               "Press button 3 to leave gesture mode.", block=True)
+        _speak("Gesture mode. Palm O C R, 2 fingers voice, "
+               "1 object, 3 G P S, fist exit. "
+               "Button 1 select, 2 preview, 3 exit.", block=True)
         _drain_button_messages()
     else:
-        _speak("Gesture mode. Open palm for O C R, two fingers for voice, "
-               "one finger for object detection, three fingers for G P S, "
-               "or a closed fist to leave. "
-               "Press Enter to use the shape you are holding, "
-               "type 2 to hear what I can see, or type 3 to leave.", block=True)
+        _speak("Gesture mode. Palm O C R, 2 fingers voice, "
+               "1 object, 3 G P S, fist exit. "
+               "Enter select, 2 preview, 3 exit.", block=True)
 
     active_action = None
     camera_failed = False
@@ -1595,12 +1580,12 @@ def mode_object_detection():
         return
 
     if _morse_serial_singleton is not None:
-        _speak("Object detection is ready. Press button 3 to stop.", block=True)
+        _speak("Object detection ready. Button 3 to stop.", block=True)
         # Mode selection and model-loading traffic must never stop a newly
         # started detector. Only events arriving after this drain count.
         _drain_button_messages()
     else:
-        _speak("Object detection is ready. Press Enter to stop.", block=True)
+        _speak("Object detection ready. Enter to stop.", block=True)
 
     import time
 
@@ -1682,7 +1667,7 @@ def mode_gps():
         _speak("GPS is unavailable.")
         return
     choice = _select_with_buttons(("1", "2"),
-        "Press button 1 for your location, or button 2 for a route summary.")
+        "G P S. Button 1 location, button 2 route.")
     try:
         if choice == "1":
             location = _modules["gps"].get_location()
@@ -1697,7 +1682,7 @@ def mode_gps():
                 _speak_voice_failure()
                 return
             confirmation = _select_with_buttons(("1", "2"),
-                f"Route summary for {destination}. Press button 1 to confirm, or button 2 to cancel.")
+                f"Route to {destination}. Button 1 confirm, button 2 cancel.")
             if confirmation == "1":
                 _deliver_result(_modules["gps"].get_directions(destination))
     except Exception:
@@ -1873,13 +1858,10 @@ def _browse_menu_with_buttons(timeout=120):
         return None
 
     _drain_button_messages()
-    prompt = "Main menu. Button 1 for back, button 2 for next, button 3 to select."
+    prompt = "Main menu. 1 back, 2 next, 3 select."
     controller = globals().get("_live_ai_controller")
     if controller is not None:
-        prompt += (
-            f" For Live AI, press button 3 {controller.config.trigger_count} times "
-            f"within {controller.config.trigger_window:g} seconds."
-        )
+        prompt += f" Live AI: press 3 {controller.config.trigger_count} times."
     _speak(prompt)
 
     current_index = None
@@ -2045,7 +2027,7 @@ def main():
                     # not expire while TTS is still reading the instructions.
                     _drain_button_messages()
                     _speak(
-                        "Shutdown requested. Double-press button 3 within 5 seconds to confirm, or wait to cancel.",
+                        "Double-press button 3 to shut down.",
                         block=True,
                     )
                     confirmed = _morse_serial_singleton.wait_for_confirm(timeout=5)
