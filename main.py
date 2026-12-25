@@ -255,7 +255,7 @@ def _listen(lang: str = "en-IN", announce: bool = False):
 # How many presses of Button 3 end an open-ended recording, and how long the
 # user may take between them. Three presses (rather than one) so that a stray
 # knock against the button cannot cut a question short.
-_STOP_PRESSES = int(_settings.get("voice_stop_press_count", 3))
+_STOP_PRESSES = int(_settings.get("voice_stop_press_count", 1))
 _STOP_PRESS_WINDOW_S = float(_settings.get("voice_stop_press_window_seconds", 4.0))
 
 
@@ -378,7 +378,9 @@ def _listen_until_stopped(lang: str = "en-IN", prompt: str | None = None):
     if prompt:
         _speak(prompt)
     if _morse_serial_singleton is not None:
-        _speak(f"Press button 3 {_STOP_PRESSES} times when done.", block=True)
+        stop_cue = ("Press button 3 when done." if _STOP_PRESSES == 1
+                    else f"Press button 3 {_STOP_PRESSES} times when done.")
+        _speak(stop_cue, block=True)
     elif _STDIN_IS_TTY:
         _speak("Press Enter when done.", block=True)
 
@@ -505,7 +507,9 @@ def mode_ocr_scan():
         stop_check, stop_watcher = _button3_stop_signal(capture_event=capture_requested)
         try:
             if stop_check is not None:
-                _speak(f"Press button 3 {_STOP_PRESSES} times to cancel.", block=True)
+                cancel_cue = ("Press button 3 to cancel." if _STOP_PRESSES == 1
+                              else f"Press button 3 {_STOP_PRESSES} times to cancel.")
+                _speak(cancel_cue, block=True)
             def guidance_speak(message, stop_check=None):
                 # Wait for each short prompt; the preview reader keeps only
                 # the newest image while speech plays. A capture request can

@@ -140,7 +140,7 @@
   "voice_start_timeout_seconds": 6.0,
   "voice_record_max_seconds": 8,
   "voice_manual_max_seconds": 180,
-  "voice_stop_press_count": 3,
+  "voice_stop_press_count": 1,
   "voice_stop_press_window_seconds": 4.0,
   "voice_open_transient_ms": 250,
   "voice_silence_stop_ms": 700,

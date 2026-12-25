@@ -155,7 +155,7 @@ MANUAL_MAX_S = float(_settings.get("voice_manual_max_seconds", 180.0))
 
 # Button 3: this many presses inside this window stop the recording. Three
 # rather than one so a stray knock cannot cut a question short.
-STOP_PRESS_COUNT = int(_settings.get("voice_stop_press_count", 3))
+STOP_PRESS_COUNT = int(_settings.get("voice_stop_press_count", 1))
 STOP_WINDOW_S = float(_settings.get("voice_stop_press_window_seconds", 4.0))
 
 # How long the confidentiality question waits before defaulting to the speaker.
