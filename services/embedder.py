@@ -36,6 +36,7 @@ class Embedder:
         self.provider = provider
         self.model_name = model_name
         self.local_model = None
+        self._local_load_failed = False
         self.use_gemini = False
         self.gemini_client = None
 
@@ -103,17 +104,18 @@ class Embedder:
         Uses a threading lock to prevent duplicate model loading in concurrent environments.
         Only loads the model into RAM when first needed, optimizing memory in cloud mode.
         """
-        if self.local_model is not None:
+        if self.local_model is not None or getattr(self, "_local_load_failed", False):
             return
         with self._model_lock:
             # Double-check pattern: another thread may have loaded the model while we waited for the lock
-            if self.local_model is None:
+            if self.local_model is None and not getattr(self, "_local_load_failed", False):
                 try:
                     from sentence_transformers import SentenceTransformer
                     logger.info(f"Initializing local embedding model: {self.model_name}...")
                     self.local_model = SentenceTransformer(self.model_name, local_files_only=True)
                     logger.info("Local embedding model loaded successfully.")
                 except Exception as e:
+                    self._local_load_failed = True
                     logger.error(f"Failed to load local embedding model: {e}")
 
     def _extract_gemini_embedding(self, result) -> np.ndarray:
