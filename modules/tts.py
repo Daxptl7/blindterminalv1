@@ -1321,18 +1321,61 @@ def _build_shutter_wav() -> bytes:
     return buf.getvalue()
 
 
-def play_shutter_sound() -> bool:
-    """Play a crisp camera shutter click on the active output (earphones if connected)."""
-    wav_path = BASE_DIR / "audio" / "shutter.wav"
+def _build_earcon_wav(kind: str) -> bytes:
+    """Synthesize a gentle non-speech audio cue ('ready', 'thinking', or 'error')."""
+    import io
+    import math
+    import struct
+    import wave
+
+    tones = {
+        "ready": ((660.0, 0.055), (880.0, 0.075)),
+        "thinking": ((520.0, 0.070),),
+        "error": ((440.0, 0.070), (310.0, 0.095)),
+    }.get(kind)
+    if not tones:
+        raise ValueError(f"Unknown earcon kind: {kind!r}")
+
+    rate = 24000
+    gap = int(rate * 0.020)
+    frames = []
+    for idx, (freq, dur) in enumerate(tones):
+        if idx > 0:
+            frames.extend([0] * gap)
+        count = int(rate * dur)
+        fade = max(1, min(count // 4, int(rate * 0.012)))
+        for i in range(count):
+            env = 1.0
+            if i < fade:
+                env = i / fade
+            elif count - i <= fade:
+                env = (count - i) / fade
+            sample = math.sin(2 * math.pi * freq * (i / rate)) * env * 12000.0
+            frames.append(max(-32767, min(32767, int(sample))))
+
+    pcm = struct.pack("<" + "h" * len(frames), *frames)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes(pcm)
+    return buf.getvalue()
+
+
+def _play_wav_asset(wav_path: Path = None, wav_builder=None) -> bool:
+    """Play a short WAV cue on the active output (strictly earphones when connected)."""
     tmp_path = None
     try:
-        if not wav_path.is_file():
+        if wav_path is not None and wav_path.is_file():
+            target = wav_path
+        elif wav_builder is not None:
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-                tmp.write(_build_shutter_wav())
+                tmp.write(wav_builder())
                 tmp_path = tmp.name
             target = Path(tmp_path)
         else:
-            target = wav_path
+            return False
 
         device = resolve_output_device()
         earphone = connected_earphone_device()
@@ -1366,7 +1409,7 @@ def play_shutter_sound() -> bool:
             return res.returncode == 0
         return False
     except Exception as e:
-        logger.debug(f"Camera shutter sound skipped: {e}")
+        logger.debug(f"Audio cue skipped: {e}")
         return False
     finally:
         if tmp_path:
@@ -1374,6 +1417,18 @@ def play_shutter_sound() -> bool:
                 os.unlink(tmp_path)
             except OSError:
                 pass
+
+
+def play_shutter_sound() -> bool:
+    """Play a crisp camera shutter click on the active output (earphones if connected)."""
+    return _play_wav_asset(BASE_DIR / "audio" / "shutter.wav", _build_shutter_wav)
+
+
+def play_earcon(kind: str) -> bool:
+    """Play a gentle chime ('ready', 'thinking', or 'error') on the active output."""
+    if kind not in ("ready", "thinking", "error"):
+        return False
+    return _play_wav_asset(None, lambda: _build_earcon_wav(kind))
 
 
 if __name__ == "__main__":

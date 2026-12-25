@@ -150,6 +150,19 @@ class TTSDeviceLifecycleTests(unittest.TestCase):
             sys_play.assert_not_called()
             direct.assert_not_called()
 
+    def test_earcons_route_strictly_to_connected_earphones(self):
+        proc = mock.Mock(returncode=0)
+        with mock.patch.object(tts, "resolve_output_device", return_value="plughw:3,0"), \
+                mock.patch.object(tts, "connected_earphone_device", return_value="plughw:3,0"), \
+                mock.patch.object(tts.shutil, "which", return_value="/usr/bin/aplay"), \
+                mock.patch.object(tts.subprocess, "run", return_value=proc) as run_cmd:
+            for kind in ("ready", "thinking", "error"):
+                self.assertTrue(tts.play_earcon(kind))
+        self.assertEqual(run_cmd.call_count, 3)
+        self.assertTrue(all(c.args[0][:4] == ["/usr/bin/aplay", "-q", "-D", "plughw:3,0"]
+                            for c in run_cmd.call_args_list))
+        self.assertFalse(tts.play_earcon("unknown"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -220,8 +220,20 @@ def _process_cancellable(operation, timeout=90):
         cancel_watcher()
 
 
+def _play_earcon(kind: str):
+    """Play a non-speech audio cue ('ready', 'thinking', 'error') when available."""
+    if _has("tts"):
+        fn = getattr(_modules["tts"], "play_earcon", None)
+        if callable(fn):
+            try:
+                fn(kind)
+            except Exception:
+                pass
+
+
 def _ask_ai_cancellable(prompt, **kwargs):
     # Only the caller may speak. A cancelled provider cannot enqueue a late answer.
+    _play_earcon("thinking")
     kwargs.update(speak_fn=None, flush_fn=None)
     return _process_cancellable(lambda: _modules["ai_query"].ask_ai(prompt, **kwargs))
 
@@ -401,6 +413,7 @@ def _listen_until_stopped(lang: str = "en-IN", prompt: str | None = None):
     # delayed Morse classification messages are finished. This keeps a
     # Button-1/3 mode selection from becoming input for the new voice mode.
     _settle_button_input()
+    _play_earcon("ready")
     stop_check, cancel = _button3_stop_signal()
 
     try:
@@ -425,6 +438,7 @@ def _speak_voice_failure(default: str = "I didn't catch that. Please try again."
             reason = _modules["voice"].get_last_error()
         except Exception:
             reason = None
+    _play_earcon("error")
     _speak(reason or default)
 
 
